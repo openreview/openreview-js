@@ -1,87 +1,17 @@
-import puppeteer from 'puppeteer-extra';
-import StealthPlugin from 'puppeteer-extra-plugin-stealth';
-import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
-import { tidy as htmlTidy } from 'htmltidy2';
-import { runAllRules } from './abstractExtractionRules.js';
-import {
-  shouldEnableJavaScript,
-  htmlTidyOptions,
-  urlWriteRegexMap,
-  initRequestInterception,
-  rewriteUrl,
-  shouldEnableMultiRedirect,
-  getTimeout
-} from './helpers.js';
+import { extract } from './extract.js';
 
-const extractAbstract = async (url, skipTidy = false) => {
-  console.log(`Extracting abstract from ${url}`);
-  let extractionResult = {abstract:null,pdf:null,error:null};
-  const enableJavaScript = shouldEnableJavaScript(url);
-  const isRewritable = urlWriteRegexMap.some((p) => p.regex.test(url));
-  puppeteer.use(StealthPlugin());
-  puppeteer.use(AnonPlugin());
-
-  const browserInstance = await puppeteer.launch({
-    headless: 'new',
-  });
-
-  const page = await browserInstance.newPage();
-  const timeout = getTimeout(url);
-  page.setDefaultNavigationTimeout(timeout);
-  page.setDefaultTimeout(timeout);
-  page.setJavaScriptEnabled(enableJavaScript);
-  await page.setRequestInterception(true);
-  initRequestInterception(page, enableJavaScript, isRewritable);
-
-  try {
-    if (isRewritable) {
-      const rewrittenUrl = rewriteUrl(url);
-      if (rewrittenUrl) {
-        console.log(`Rewriting ${url} to ${rewrittenUrl}`);
-        await browserInstance.close();
-        return extractAbstract(rewrittenUrl, true);
-      }
-    }
-
-    const response = await page.goto(url, {
-      waitUntil: enableJavaScript ? 'networkidle0' : 'domcontentloaded',
-    });
-    if (response === null) {
-      console.log(`null HTTPResponse to ${url}`);
-      // eslint-disable-next-line no-throw-literal
-      throw { message: 'rewrite', responseUrl: response.url() };
-    }
-    // status filter
-    const status = response.status().toString();
-    const responseUrl = response.url();
-    console.log(`HTTP status code: ${status}`);
-
-    if (shouldEnableMultiRedirect(responseUrl)){
-      await browserInstance.close();
-      if (status.startsWith('3') || status.startsWith('2')) {
-        console.log(`Redirecting to ${responseUrl}`);
-        return extractAbstract(responseUrl, true);
-      } else {
-        throw new Error(`HTTP status code: ${status}`);
-      }
-    }
-    // normalizeHtmls
-    const rawHtml = await response.text();
-    const tidyHtml = skipTidy? rawHtml: await new Promise((resolve, reject) => {
-      htmlTidy(rawHtml, htmlTidyOptions, (err, html) => {
-        if (err) reject(err);
-        else resolve(html);
-      });
-    });
-
-    extractionResult = await runAllRules(tidyHtml, page, responseUrl);
-  } catch (error) {
-    extractionResult.error = error.message;
-  }
-  await browserInstance.close();
-  console.log('extractionResult: ', extractionResult);
-  return extractionResult;
-};
+/**
+ * Extracts the abstract and the pdf link from the page of a paper.
+ *
+ * `outcome` is `found` (an abstract or a pdf was extracted), `not_available`, `blocked`,
+ * `rate_limited` or `error`. `error` is set only when the outcome is `error`, and `retryAfter`
+ * (seconds) only when a `rate_limited` page says how long to wait.
+ *
+ * @param {string} url - The url of the paper
+ * @param {boolean} [skipTidy=false] - Whether to read the html without cleaning it first
+ * @returns {Promise<{abstract: ?string, pdf: ?string, error: ?string, outcome: string, source: string, retryAfter: ?number, finalUrl: ?string}>}
+ */
+const extractAbstract = (url, skipTidy = false) => extract(url, { skipTidy });
 
 export {
   extractAbstract
