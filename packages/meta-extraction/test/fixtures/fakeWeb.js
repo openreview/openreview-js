@@ -9,7 +9,8 @@ const listen = (server) => new Promise((resolve) => {
 });
 
 /**
- * Serves `pages`, keyed by host and path, from local servers. A page can be a function of the request. The returned launch options make
+ * Serves `pages`, keyed by host and path, from local servers. A page can be a function of the request.
+ * http-only-fixture.org refuses https. The returned launch options make
  * Chrome resolve every hostname to them, so no request can reach the internet.
  */
 const startFakeWeb = async (pages) => {
@@ -45,7 +46,7 @@ const startFakeWeb = async (pages) => {
     launchOptions: {
       downloadBehavior: { policy: 'deny' },
       args: [
-        `--host-resolver-rules=MAP *:80 127.0.0.1:${plainPort}, MAP *:443 127.0.0.1:${tlsPort}`,
+        `--host-resolver-rules=MAP http-only-fixture.org:443 127.0.0.1:9, MAP *:80 127.0.0.1:${plainPort}, MAP *:443 127.0.0.1:${tlsPort}`,
         '--ignore-certificate-errors',
       ],
     },
