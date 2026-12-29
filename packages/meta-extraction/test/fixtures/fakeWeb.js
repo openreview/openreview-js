@@ -9,7 +9,7 @@ const listen = (server) => new Promise((resolve) => {
 });
 
 /**
- * Serves `pages`, keyed by host and path, from local servers. The returned launch options make
+ * Serves `pages`, keyed by host and path, from local servers. A page can be a function of the request. The returned launch options make
  * Chrome resolve every hostname to them, so no request can reach the internet.
  */
 const startFakeWeb = async (pages) => {
@@ -17,10 +17,19 @@ const startFakeWeb = async (pages) => {
   const respond = (req, res) => {
     const key = `${req.headers.host}${req.url}`;
     requests.push(key);
-    const { status = 200, headers = {}, body = '', neverAnswers = false } = pages[key] ?? { status: 404 };
+    const page = pages[key] ?? { status: 404 };
+    const {
+      status = 200,
+      headers = {},
+      body = '',
+      neverAnswers = false,
+      delay = 0,
+    } = typeof page === 'function' ? page(req) : page;
     if (neverAnswers) return;
-    res.writeHead(status, { 'content-type': 'text/html', ...headers });
-    res.end(body);
+    setTimeout(() => {
+      res.writeHead(status, { 'content-type': 'text/html', ...headers });
+      res.end(body);
+    }, delay);
   };
 
   const plainServer = http.createServer(respond);
@@ -34,6 +43,7 @@ const startFakeWeb = async (pages) => {
   return {
     requests,
     launchOptions: {
+      downloadBehavior: { policy: 'deny' },
       args: [
         `--host-resolver-rules=MAP *:80 127.0.0.1:${plainPort}, MAP *:443 127.0.0.1:${tlsPort}`,
         '--ignore-certificate-errors',

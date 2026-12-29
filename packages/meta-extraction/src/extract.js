@@ -10,6 +10,7 @@ import {
   shouldEnableJavaScript,
   htmlTidyOptions,
   urlWriteRegexMap,
+  getRefreshUrl,
   initRequestInterception,
   rewriteUrl,
   shouldEnableMultiRedirect,
@@ -44,21 +45,17 @@ const buildRefusal = ({ status, url, retryAfter }) => {
   });
 };
 
-const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
-  const getDocumentResponse = await trackDocumentResponse(page);
-  let documentResponse = null;
-  let result;
-
+const readPage = async (page, url, { getDocumentResponse, enableJavaScript, skipTidy }) => {
   try {
     const navigationResponse = await page.goto(url, {
       waitUntil: enableJavaScript ? 'networkidle0' : 'domcontentloaded',
     });
-    documentResponse = getDocumentResponse();
+    const documentResponse = getDocumentResponse();
     if (!navigationResponse || !documentResponse) throw new Error(`No response from ${url}`);
     console.log(`HTTP status code: ${documentResponse.status}`);
 
     const refusal = buildRefusal(documentResponse);
-    if (refusal) return refusal;
+    if (refusal) return { result: refusal };
 
     const finalUrl = documentResponse.url;
     if (shouldEnableMultiRedirect(finalUrl)) return { nextUrl: finalUrl };
@@ -67,55 +64,57 @@ const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
     const { abstract, pdf, error } = await runAllRules(html, page, finalUrl);
     if (error) throw new Error(error);
+    if (abstract || pdf) {
+      return {
+        result: buildResult({
+          abstract: abstract || null,
+          pdf: pdf || null,
+          outcome: OUTCOMES.found,
+          finalUrl,
+        }),
+      };
+    }
 
-    result = buildResult({
-      abstract: abstract || null,
-      pdf: pdf || null,
-      outcome: abstract || pdf ? OUTCOMES.found : OUTCOMES.notAvailable,
-      finalUrl,
-    });
+    return {
+      result: buildResult({ outcome: OUTCOMES.notAvailable, finalUrl }),
+      nextUrl: await getRefreshUrl(page),
+    };
   } catch (error) {
-    result = buildResult({
-      outcome: OUTCOMES.error,
-      error: getErrorMessage(error),
-      finalUrl: getDocumentResponse()?.url ?? null,
-    });
+    const documentResponse = getDocumentResponse();
+    const refusal = documentResponse && buildRefusal(documentResponse);
+    return {
+      result: refusal ?? buildResult({
+        outcome: OUTCOMES.error,
+        error: getErrorMessage(error),
+        finalUrl: documentResponse?.url ?? null,
+      }),
+    };
   }
-
-  // A meta refresh can replace the page after page.goto() resolves, while it is being read.
-  const latestResponse = getDocumentResponse();
-  if (!latestResponse) return result;
-  const lateRefusal = buildRefusal(latestResponse);
-  if (lateRefusal) return lateRefusal;
-
-  const wasReplaced = documentResponse && latestResponse !== documentResponse;
-  const isResultUsable = latestResponse.url === documentResponse?.url && result.outcome !== OUTCOMES.error;
-  return wasReplaced && !isResultUsable ? { nextUrl: latestResponse.url } : result;
 };
 
-const visit = async (url, { skipTidy, launchOptions }) => {
+const visit = async (browser, url, skipTidy) => {
   console.log(`Extracting abstract from ${url}`);
   const enableJavaScript = shouldEnableJavaScript(url);
   const isRewritable = urlWriteRegexMap.some((p) => p.regex.test(url));
+  const timeout = getTimeout(url);
 
-  const browserInstance = await puppeteer.launch({ headless: 'new', ...launchOptions });
-  try {
-    const page = await browserInstance.newPage();
-    const timeout = getTimeout(url);
-    page.setDefaultNavigationTimeout(timeout);
-    page.setDefaultTimeout(timeout);
-    await page.setJavaScriptEnabled(enableJavaScript);
-    await page.setRequestInterception(true);
-    initRequestInterception(page, enableJavaScript, isRewritable);
-    return await readPage(page, url, { enableJavaScript, skipTidy });
-  } finally {
-    await browserInstance.close();
-  }
+  const page = await browser.newPage();
+  page.setDefaultNavigationTimeout(timeout);
+  page.setDefaultTimeout(timeout);
+  await page.setJavaScriptEnabled(enableJavaScript);
+  await page.setRequestInterception(true);
+  const getDocumentResponse = await trackDocumentResponse(page);
+  // Chrome follows a meta refresh even with JavaScript off, which would replace the page while it is read.
+  const isPageHeld = () => !enableJavaScript && getDocumentResponse() !== null;
+  initRequestInterception(page, enableJavaScript, isRewritable, isPageHeld);
+
+  return readPage(page, url, { getDocumentResponse, enableJavaScript, skipTidy });
 };
 
-const followHops = async (url, { skipTidy, launchOptions }) => {
+const followHops = async (browser, url, skipTidy) => {
   let currentUrl = url;
   let shouldSkipTidy = skipTidy;
+  let result;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
     let rewrittenUrl = rewriteUrl(currentUrl);
@@ -126,7 +125,8 @@ const followHops = async (url, { skipTidy, launchOptions }) => {
       rewrittenUrl = rewriteUrl(currentUrl);
     }
 
-    const { nextUrl, ...result } = await visit(currentUrl, { skipTidy: shouldSkipTidy, launchOptions });
+    let nextUrl;
+    ({ nextUrl, result } = await visit(browser, currentUrl, shouldSkipTidy));
     if (!nextUrl) return result;
 
     console.log(`Redirecting to ${nextUrl}`);
@@ -134,7 +134,7 @@ const followHops = async (url, { skipTidy, launchOptions }) => {
     shouldSkipTidy = true;
   }
 
-  return buildResult({
+  return result ?? buildResult({
     outcome: OUTCOMES.error,
     error: `Too many redirects from ${url}`,
     finalUrl: currentUrl,
@@ -142,9 +142,14 @@ const followHops = async (url, { skipTidy, launchOptions }) => {
 };
 
 const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
-  const extractionResult = await followHops(url, { skipTidy, launchOptions });
-  console.log('extractionResult: ', extractionResult);
-  return extractionResult;
+  const browser = await puppeteer.launch({ headless: 'new', ...launchOptions });
+  try {
+    const extractionResult = await followHops(browser, url, skipTidy);
+    console.log('extractionResult: ', extractionResult);
+    return extractionResult;
+  } finally {
+    await browser.close();
+  }
 };
 
 export {
