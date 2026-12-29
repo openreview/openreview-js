@@ -123,7 +123,7 @@ const visit = async (browser, url, skipTidy) => {
 const followHops = async (browser, url, skipTidy) => {
   let currentUrl = url;
   let shouldSkipTidy = skipTidy;
-  let result;
+  let result = null;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
     let rewrittenUrl = rewriteUrl(currentUrl);
@@ -134,8 +134,10 @@ const followHops = async (browser, url, skipTidy) => {
       rewrittenUrl = rewriteUrl(currentUrl);
     }
 
-    let nextUrl;
-    ({ nextUrl, result } = await visit(browser, currentUrl, shouldSkipTidy));
+    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, shouldSkipTidy);
+    // A refresh to a download or a broken page says nothing about the page that sent us there.
+    const isFailedRefresh = result && pageResult?.outcome === OUTCOMES.error;
+    if (pageResult && !isFailedRefresh) result = pageResult;
     if (!nextUrl) return result;
 
     console.log(`Redirecting to ${nextUrl}`);
