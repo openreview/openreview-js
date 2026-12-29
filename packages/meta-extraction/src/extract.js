@@ -46,11 +46,14 @@ const buildRefusal = ({ status, url, retryAfter }) => {
 
 const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
   const getDocumentResponse = await trackDocumentResponse(page);
+  let documentResponse = null;
+  let result;
+
   try {
     const navigationResponse = await page.goto(url, {
       waitUntil: enableJavaScript ? 'networkidle0' : 'domcontentloaded',
     });
-    const documentResponse = getDocumentResponse();
+    documentResponse = getDocumentResponse();
     if (!navigationResponse || !documentResponse) throw new Error(`No response from ${url}`);
     console.log(`HTTP status code: ${documentResponse.status}`);
 
@@ -63,31 +66,31 @@ const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
     const rawHtml = await navigationResponse.text();
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
     const { abstract, pdf, error } = await runAllRules(html, page, finalUrl);
-
-    // The rules read the live page, which a meta refresh can replace after page.goto() resolves.
-    const latestResponse = getDocumentResponse();
-    if (latestResponse !== documentResponse) {
-      const lateRefusal = buildRefusal(latestResponse);
-      if (lateRefusal) return lateRefusal;
-      if (latestResponse.url !== finalUrl) return { nextUrl: latestResponse.url };
-    }
     if (error) throw new Error(error);
 
-    return buildResult({
+    result = buildResult({
       abstract: abstract || null,
       pdf: pdf || null,
       outcome: abstract || pdf ? OUTCOMES.found : OUTCOMES.notAvailable,
       finalUrl,
     });
   } catch (error) {
-    const documentResponse = getDocumentResponse();
-    const refusal = documentResponse && buildRefusal(documentResponse);
-    return refusal ?? buildResult({
+    result = buildResult({
       outcome: OUTCOMES.error,
       error: getErrorMessage(error),
-      finalUrl: documentResponse?.url ?? null,
+      finalUrl: getDocumentResponse()?.url ?? null,
     });
   }
+
+  // A meta refresh can replace the page after page.goto() resolves, while it is being read.
+  const latestResponse = getDocumentResponse();
+  if (!latestResponse) return result;
+  const lateRefusal = buildRefusal(latestResponse);
+  if (lateRefusal) return lateRefusal;
+
+  const wasReplaced = documentResponse && latestResponse !== documentResponse;
+  const isResultUsable = latestResponse.url === documentResponse?.url && result.outcome !== OUTCOMES.error;
+  return wasReplaced && !isResultUsable ? { nextUrl: latestResponse.url } : result;
 };
 
 const visit = async (url, { skipTidy, launchOptions }) => {

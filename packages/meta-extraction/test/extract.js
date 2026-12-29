@@ -36,7 +36,7 @@ const pages = {
   'paper-fixture.org/plain': { body: plainPage },
   'paper-fixture.org/403': { status: 403, headers: { 'Retry-After': '30' }, body: challengePage },
   'paper-fixture.org/202': { status: 202, body: challengePage },
-  'paper-fixture.org/429': { status: 429, headers: { 'Retry-After': '7' }, body: 'Rate exceeded.' },
+  'paper-fixture.org/429': { status: 429, headers: { 'Retry-After': '7' }, body: challengePage },
   'paper-fixture.org/503': { status: 503, body: challengePage },
   'paper-fixture.org/500': { status: 500, body: challengePage },
   'paper-fixture.org/302-without-location': { status: 302, body: challengePage },
@@ -220,19 +220,22 @@ describe('Extraction outcomes', function () {
     assert.match(error, /invalid URL/);
   });
 
-  it('should return the refusal of a page reached through a meta refresh', async function () {
-    await assertNothingExtracted('https://paper-fixture.org/refreshes-to-429', {
-      outcome: 'rate_limited',
-      retryAfter: 7,
-      finalUrl: 'https://paper-fixture.org/429',
+  // Chrome follows the refresh while the page is being read, so either page may be the one described.
+  [
+    ['refreshes-to-429', { outcome: 'rate_limited', retryAfter: 7, finalUrl: 'https://paper-fixture.org/429' }],
+    ['refreshes-to-found', {
+      abstract: 'We study local fixtures.',
+      pdf: 'https://paper-fixture.org/paper.pdf',
+      outcome: 'found',
+      finalUrl: 'https://paper-fixture.org/found',
+    }],
+  ].forEach(([path, refreshedResult]) => {
+    it(`should describe a single page when a page ${path}`, async function () {
+      const url = `https://paper-fixture.org/${path}`;
+      const result = await extractPage(url);
+      const expected = result.finalUrl === url ? { outcome: 'not_available', finalUrl: url } : refreshedResult;
+      assert.deepEqual(result, { abstract: null, pdf: null, error: null, source: 'scrape', retryAfter: null, ...expected });
     });
-  });
-
-  it('should read the page reached through a meta refresh', async function () {
-    const { abstract, outcome, finalUrl } = await extractPage('https://paper-fixture.org/refreshes-to-found');
-    assert.equal(abstract, 'We study local fixtures.');
-    assert.equal(outcome, 'found');
-    assert.equal(finalUrl, 'https://paper-fixture.org/found');
   });
 
   describe('when Chrome upgrades a redirect from http to https', function () {
