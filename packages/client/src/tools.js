@@ -873,8 +873,8 @@ export default class Tools {
         return fieldNode && getText(fieldNode[fieldName]);
       };
 
-      data.key = entryNode[':@']?.['@_key'];
-      data.publtype = entryNode[':@']?.['@_publtype'];
+      data.key = entryNode[':@']?.['@_key']?.trim();
+      data.publtype = entryNode[':@']?.['@_publtype']?.trim();
       // TODO: Check if we want to include editor too or keep empty authors
       data.authors = fieldNodes.filter(node => node.author).map(node => getAuthorName(node.author));
       data.authorids = data.authors.map(() => '');
