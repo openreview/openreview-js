@@ -2311,6 +2311,7 @@ describe('DBLP conversion', function () {
     assertTitle('<title><i>k</i>-Means Clustering</title>', 'k-Means Clustering');
     assertTitle('<title>A <i>b <sup>2</sup></i> c</title>', 'A b 2 c');
     assertTitle('<title><i>Quo vadis</i></title>', 'Quo vadis');
+    assertTitle('<title><i>k</i> <i>Means</i></title>', 'k Means');
   });
 
   it('should keep number-like values as DBLP wrote them', function () {
