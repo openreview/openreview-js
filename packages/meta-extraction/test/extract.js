@@ -19,6 +19,10 @@ const busyPage = '<!DOCTYPE html><html><head><title>Wait</title><script src="/ne
 const refreshPage = (url) => `<!DOCTYPE html><html><head><title>Wait</title><meta http-equiv="refresh" content="0;url=${url}"></head>
 <body>${'<p>Wait</p>'.repeat(20000)}</body></html>`;
 
+const arxivFeed = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Paper</title><summary>We study feeds.</summary>
+<link title="pdf" href="https://arxiv.org/pdf/2012.00001v1" rel="related" type="application/pdf"/></entry></feed>`;
+
 const redirectTo = (location) => ({ status: 302, headers: { location } });
 
 const pages = {
@@ -44,6 +48,7 @@ const pages = {
   'paper-fixture.org/refreshes-to-found': { body: refreshPage('/found') },
   'openreview.net/forum': { body: paperPage },
   'ieeexplore.ieee.org/document/1/': { body: plainPage },
+  'export.arxiv.org/api/query?id_list=2012.00001': { headers: { 'content-type': 'application/atom+xml' }, body: arxivFeed },
   'export.arxiv.org/api/query?id_list=2012.09491': { status: 429, headers: { 'Retry-After': '3' }, body: 'Rate exceeded.' },
 
   'doi.org/10.1000/found': redirectTo('https://linkinghub.elsevier.com/retrieve/pii/FOUND'),
@@ -143,6 +148,15 @@ describe('Extraction outcomes', function () {
     assert.equal(outcome, 'rate_limited');
     assert.equal(retryAfter, 3);
     assert.equal(error, null);
+  });
+
+  ['https://arxiv.org/abs/2012.00001', 'https://arxiv.org/abs/https://arxiv.org/abs/2012.00001'].forEach((url) => {
+    it(`should read the arXiv API feed for ${url}`, async function () {
+      const { abstract, pdf, outcome } = await extractPage(url);
+      assert.equal(abstract, 'We study feeds.');
+      assert.equal(pdf, 'https://arxiv.org/pdf/2012.00001v1');
+      assert.equal(outcome, 'found');
+    });
   });
 
   it('should return error for a 500', async function () {
