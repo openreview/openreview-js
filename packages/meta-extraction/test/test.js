@@ -1,5 +1,7 @@
 import assert from 'assert';
+import puppeteer from 'puppeteer';
 import { extractAbstract } from '../src/index.js';
+import { runAllRules } from '../src/abstractExtractionRules.js';
 
 describe.only('Abstract Extraction', function () {
   it.skip('should extract abstract using general rule', async function () {
@@ -144,6 +146,24 @@ describe.only('Abstract Extraction', function () {
     const {abstract, pdf} = await extractAbstract('https://eprint.iacr.org/2023/1546');
     assert.equal(abstract,abstractExpected);
     assert.equal(pdf,pdfExpected);
+  });
+
+  [
+    { metaTags: '', expected: undefined },
+    { metaTags: '<meta name="description" content="We study chapters.">', expected: 'We study chapters.' },
+  ].forEach(({ metaTags, expected }) => {
+    it(`should not use the text of a Springer chapter as its abstract ${metaTags ? 'when it has a description' : 'when it has nothing else'}`, async function () {
+      const browser = await puppeteer.launch();
+      try {
+        const page = await browser.newPage();
+        const html = `<html><head>${metaTags}</head><body><div id="body"><div class="content">Text of the chapter.</div></div></body></html>`;
+        await page.setContent(html);
+        const { abstract } = await runAllRules(html, page, 'https://link.springer.com/chapter/1');
+        assert.equal(abstract, expected);
+      } finally {
+        await browser.close();
+      }
+    });
   });
 
   it('should return abstract and pdf using linkSpringerComRule rule (link.springer.com)', async function () {
