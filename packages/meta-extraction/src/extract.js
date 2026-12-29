@@ -5,7 +5,7 @@ import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
 import { tidy as htmlTidy } from 'htmltidy2';
 import { runAllRules } from './abstractExtractionRules.js';
 import { trackDocumentResponse } from './documentResponse.js';
-import { OUTCOMES, classifyRefusal, parseRetryAfter } from './outcomes.js';
+import { OUTCOMES, classifyRefusal, getErrorMessage, parseRetryAfter } from './outcomes.js';
 import {
   shouldEnableJavaScript,
   htmlTidyOptions,
@@ -76,7 +76,7 @@ const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
     const refusal = documentResponse && buildRefusal(documentResponse);
     return refusal ?? buildResult({
       outcome: OUTCOMES.error,
-      error: error.message,
+      error: getErrorMessage(error),
       finalUrl: documentResponse?.url ?? null,
     });
   }
