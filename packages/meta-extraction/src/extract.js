@@ -63,6 +63,14 @@ const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
     const rawHtml = await navigationResponse.text();
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
     const { abstract, pdf, error } = await runAllRules(html, page, finalUrl);
+
+    // The rules read the live page, which a meta refresh can replace after page.goto() resolves.
+    const latestResponse = getDocumentResponse();
+    if (latestResponse !== documentResponse) {
+      const lateRefusal = buildRefusal(latestResponse);
+      if (lateRefusal) return lateRefusal;
+      if (latestResponse.url !== finalUrl) return { nextUrl: latestResponse.url };
+    }
     if (error) throw new Error(error);
 
     return buildResult({
