@@ -154,7 +154,12 @@ const followHops = async (browser, url, skipTidy) => {
 };
 
 const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
-  const browser = await puppeteer.launch({ headless: 'new', ...launchOptions });
+  const browser = await puppeteer.launch({
+    headless: 'new',
+    ...launchOptions,
+    // HTTPS-First mode blocks sites that only answer over http, and shows its own error page over a page that is held.
+    args: ['--disable-features=HttpsFirstBalancedModeAutoEnable', ...(launchOptions.args ?? [])],
+  });
   try {
     const extractionResult = await followHops(browser, url, skipTidy);
     console.log('extractionResult: ', extractionResult);

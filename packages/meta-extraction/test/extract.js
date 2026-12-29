@@ -79,6 +79,7 @@ const pages = {
   'paper-fixture.org/empty': { body: longBody },
   'linkinghub.elsevier.com/refreshes-later': { body: refreshPage('2;url=https://paper-fixture.org/found') },
   'ieeexplore.ieee.org/document/77/': { body: refreshPage('0;url=https://paper-fixture.org/found') },
+  'http-only-fixture.org/paper': { body: paperPage },
   'www.aaai.org/moves-away': { body: movingPage },
   'www.aaai.org/429': { status: 429, body: '<meta name="description" content="Checking that you are not a bot.">' },
   'paper-fixture.org/429-with-date': {
@@ -343,6 +344,11 @@ describe('Extraction outcomes', function () {
       await assertNothingExtracted('https://paper-fixture.org/refreshes-to-itself', { outcome: 'not_available' });
       assert.equal(web.requests.filter((request) => request === 'paper-fixture.org/refreshes-to-itself').length, 4);
     });
+  });
+
+  it('should read a site that only answers over http', async function () {
+    const { abstract } = await extractPage('http://http-only-fixture.org/paper');
+    assert.equal(abstract, 'We study local fixtures.');
   });
 
   it('should not let a script move the page away while it is read', async function () {
