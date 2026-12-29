@@ -2,6 +2,8 @@ import express from 'express';
 
 const WARNING_OUTCOMES = ['rate_limited', 'blocked', 'error'];
 
+const isWebAddress = (url) => ['http:', 'https:'].includes(URL.parse(url)?.protocol);
+
 const getHost = (url) => URL.parse(url)?.host ?? null;
 
 const getSeverity = (status, outcome) => {
@@ -31,14 +33,17 @@ const createApp = ({ extractAbstract, writeLog = writeJsonLine }) => {
       durationMs: Math.round(performance.now() - startTime),
     });
 
-    if (!url) {
-      logRequest({ status: 400, message: 'URL is required' });
+    const rejectUrl = (message) => {
+      logRequest({ status: 400, message });
       return res.status(400).json({
         name: 'ValidationError',
-        message: 'URL is required',
+        message,
         status: 400
       });
-    }
+    };
+
+    if (!url) return rejectUrl('URL is required');
+    if (!isWebAddress(url)) return rejectUrl('URL must be an http or https address');
 
     let result;
     try {

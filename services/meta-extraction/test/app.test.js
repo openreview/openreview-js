@@ -140,6 +140,41 @@ describe('GET /metadata', () => {
     });
   }
 
+  for (const [url, host] of [
+    ['file:///etc/hostname', ''],
+    [' FILE:///etc/hostname', ''],
+    ['view-source:https://doi.org/10.1000/1', ''],
+    ['data:text/html,paper', ''],
+    ['doi.org/10.1000/1', null],
+  ]) {
+    it(`returns 400 for ${JSON.stringify(url)}`, async () => {
+      const { response, log } = await request(async () => assert.fail('should not extract'), `?url=${encodeURIComponent(url)}`);
+      assert.equal(response.status, 400);
+      assert.deepEqual(await response.json(), {
+        name: 'ValidationError',
+        message: 'URL must be an http or https address',
+        status: 400,
+      });
+      assert.deepEqual(log, {
+        severity: 'INFO',
+        message: 'URL must be an http or https address',
+        host,
+        finalHost: null,
+        source: null,
+        outcome: null,
+        status: 400,
+      });
+    });
+  }
+
+  for (const url of ['http://doi.org/10.1000/1', 'HTTPS://doi.org/10.1000/1']) {
+    it(`extracts from ${url}`, async () => {
+      const { response } = await request(async (extractedUrl) => ({ ...emptyResult, abstract: extractedUrl, outcome: 'found' }), `?url=${encodeURIComponent(url)}`);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).abstract, url);
+    });
+  }
+
   describe('with a package version that does not report outcomes', () => {
     it('returns 200 for a result', async () => {
       const { response, log } = await request(async () => ({ abstract: 'We study.', pdf: null }));
