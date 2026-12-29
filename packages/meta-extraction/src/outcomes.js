@@ -36,8 +36,12 @@ const parseRetryAfter = (header, now = Date.now()) => {
   return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - now) / 1000));
 };
 
+/** Returns the message of a thrown value, since htmltidy2 rejects with a plain string. */
+const getErrorMessage = (error) => error?.message ?? String(error);
+
 export {
   OUTCOMES,
   classifyRefusal,
+  getErrorMessage,
   parseRetryAfter
 };

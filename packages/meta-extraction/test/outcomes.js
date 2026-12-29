@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { classifyRefusal, parseRetryAfter } from '../src/outcomes.js';
+import { classifyRefusal, getErrorMessage, parseRetryAfter } from '../src/outcomes.js';
 
 describe('classifyRefusal', function () {
   [
@@ -15,6 +15,16 @@ describe('classifyRefusal', function () {
 
   it('should not refuse pages that can be read', function () {
     [200, 203, 206].forEach((status) => assert.equal(classifyRefusal(status), null, `status ${status}`));
+  });
+});
+
+describe('getErrorMessage', function () {
+  it('should read the message of an error', function () {
+    assert.equal(getErrorMessage(new Error('timeout')), 'timeout');
+  });
+
+  it('should keep an error that is a string', function () {
+    assert.equal(getErrorMessage('Error: write EPIPE'), 'Error: write EPIPE');
   });
 });
 
