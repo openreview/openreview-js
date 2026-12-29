@@ -4,29 +4,27 @@ const getHeader = (headers, name) => {
 };
 
 /**
- * Returns a function that gives the response of the document the page currently shows, or null.
+ * Returns a function that gives the latest response the page got for its own document, or null.
+ * It works even when page.goto() rejects.
  *
  * With request interception on, page.goto() gives the right body but the status and headers of the
  * redirect before it when Chrome upgrades that redirect from http to https.
  */
 const trackDocumentResponse = async (page) => {
   const session = await page.createCDPSession();
-  const responses = new Map();
-  session.on('Network.responseReceived', ({ loaderId, requestId, response }) => {
-    if (requestId === loaderId) responses.set(loaderId, response);
-  });
-  await session.send('Network.enable');
-
-  return async () => {
-    const { frameTree } = await session.send('Page.getFrameTree');
-    const response = responses.get(frameTree.frame.loaderId);
-    if (!response) return null;
-    return {
+  const { frameTree } = await session.send('Page.getFrameTree');
+  let documentResponse = null;
+  session.on('Network.responseReceived', ({ frameId, loaderId, requestId, response }) => {
+    if (frameId !== frameTree.frame.id || requestId !== loaderId) return;
+    documentResponse = {
       status: response.status,
       url: response.url,
       retryAfter: getHeader(response.headers, 'retry-after'),
     };
-  };
+  });
+  await session.send('Network.enable');
+
+  return () => documentResponse;
 };
 
 export {

@@ -17,7 +17,8 @@ const startFakeWeb = async (pages) => {
   const respond = (req, res) => {
     const key = `${req.headers.host}${req.url}`;
     requests.push(key);
-    const { status = 200, headers = {}, body = '' } = pages[key] ?? { status: 404 };
+    const { status = 200, headers = {}, body = '', neverAnswers = false } = pages[key] ?? { status: 404 };
+    if (neverAnswers) return;
     res.writeHead(status, { 'content-type': 'text/html', ...headers });
     res.end(body);
   };
