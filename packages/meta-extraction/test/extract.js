@@ -65,6 +65,10 @@ const pages = {
   'paper-fixture.org/abstract-refreshes-to-429': { body: refreshPage('0;url=/429', abstractTag) },
   'paper-fixture.org/abstract-refreshes-to-download': { body: refreshPage('0;url=/download', abstractTag) },
   'paper-fixture.org/abstract-refreshes-to-unreachable': { body: refreshPage('0;url=http://127.0.0.1:9/', abstractTag) },
+  'paper-fixture.org/empty-refreshes-to-download': { body: refreshPage('0;url=/download') },
+  'paper-fixture.org/empty-refreshes-to-500': { body: refreshPage('0;url=/broken') },
+  'paper-fixture.org/empty-refreshes-to-unreachable': { body: refreshPage('0;url=http://127.0.0.1:9/') },
+  'paper-fixture.org/broken': { status: 500 },
   'paper-fixture.org/download': { headers: { 'Content-Disposition': 'attachment; filename="paper.pdf"' }, body: 'pdf' },
   'paper-fixture.org/needs-cookie': needsCookie('0;url=/needs-cookie'),
   'paper-fixture.org/reloads': needsCookie('1'),
@@ -323,6 +327,12 @@ describe('Extraction outcomes', function () {
     it('should follow the refresh of a page its site rule cannot read', async function () {
       const { abstract } = await extractPage('https://ieeexplore.ieee.org/document/77/');
       assert.equal(abstract, 'We study local fixtures.');
+    });
+
+    ['download', '500', 'unreachable'].forEach((target) => {
+      it(`should keep not_available for a page that refreshes to ${target}`, async function () {
+        await assertNothingExtracted(`https://paper-fixture.org/empty-refreshes-to-${target}`, { outcome: 'not_available' });
+      });
     });
 
     it('should not wait for a refresh that is minutes away', async function () {
