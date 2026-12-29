@@ -2413,4 +2413,10 @@ describe('DBLP conversion', function () {
     assert.strictEqual(externalId, 'dblp:j/a/1');
     assert.deepStrictEqual(content.authors.value, []);
   });
+
+  it('should remove line breaks and outer whitespace from author names', function () {
+    const { content } = Tools.convertDblpXmlToNote('<article key="j/a/1"><author>\n Jo Smith 0001\n</author><author>Li\n Wang</author><title>T</title></article>');
+    assert.deepStrictEqual(content.authors.value, [ 'Jo Smith', 'Li Wang' ]);
+    assert(content._bibtex.value.includes('\n  author={Jo Smith and Li Wang},'), content._bibtex.value);
+  });
 });
