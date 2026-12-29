@@ -23,13 +23,18 @@ const arxivFeed = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Paper</title><summary>We study feeds.</summary>
 <link title="pdf" href="https://arxiv.org/pdf/2012.00001v1" rel="related" type="application/pdf"/></entry></feed>`;
 
+const ieeePage = `<!DOCTYPE html><html><head><title>Paper</title></head><body><script>
+xplGlobal.document.metadata={"abstract":"We study metadata.","pdfPath":"/iel7/2.pdf"};
+</script></body></html>`;
+const pageWithFrameAndScript = paperPage.replace('<p>Paper</p>', '<iframe src="/frame"></iframe><script src="/missing.js"></script>');
+
 const redirectTo = (location) => ({ status: 302, headers: { location } });
 
 const pages = {
   'paper-fixture.org/found': { body: paperPage },
   'paper-fixture.org/pdf-only': { body: pdfOnlyPage },
   'paper-fixture.org/plain': { body: plainPage },
-  'paper-fixture.org/403': { status: 403, body: challengePage },
+  'paper-fixture.org/403': { status: 403, headers: { 'Retry-After': '30' }, body: challengePage },
   'paper-fixture.org/202': { status: 202, body: challengePage },
   'paper-fixture.org/429': { status: 429, headers: { 'Retry-After': '7' }, body: 'Rate exceeded.' },
   'paper-fixture.org/503': { status: 503, body: challengePage },
@@ -46,8 +51,17 @@ const pages = {
   'www.aaai.org/never-answers.js': { neverAnswers: true },
   'paper-fixture.org/refreshes-to-429': { body: refreshPage('/429') },
   'paper-fixture.org/refreshes-to-found': { body: refreshPage('/found') },
+  'paper-fixture.org/429-with-date': {
+    status: 429,
+    headers: { 'Retry-After': new Date(Date.now() + 600_000).toUTCString() },
+  },
+  'www.aaai.org/with-frame-and-script': { body: pageWithFrameAndScript },
+  'www.aaai.org/frame': { status: 403, body: challengePage },
+  'www.aaai.org/missing.js': { status: 404 },
   'openreview.net/forum': { body: paperPage },
   'ieeexplore.ieee.org/document/1/': { body: plainPage },
+  'ieeexplore.ieee.org/document/2/': { body: ieeePage },
+  'resolver-fixture.org/ieee': redirectTo('http://ieeexplore.ieee.org/document/2/'),
   'export.arxiv.org/api/query?id_list=2012.00001': { headers: { 'content-type': 'application/atom+xml' }, body: arxivFeed },
   'export.arxiv.org/api/query?id_list=2012.09491': { status: 429, headers: { 'Retry-After': '3' }, body: 'Rate exceeded.' },
 
@@ -72,7 +86,7 @@ describe('Extraction outcomes', function () {
 
   const extractPage = (url) => extract(url, { launchOptions: web.launchOptions });
 
-  const assertRefused = async (url, expected) => {
+  const assertNothingExtracted = async (url, expected) => {
     assert.deepEqual(await extractPage(url), {
       abstract: null,
       pdf: null,
@@ -104,43 +118,62 @@ describe('Extraction outcomes', function () {
   });
 
   it('should return not_available for a page without an abstract', async function () {
-    await assertRefused('https://paper-fixture.org/plain', { outcome: 'not_available' });
+    await assertNothingExtracted('https://paper-fixture.org/plain', { outcome: 'not_available' });
   });
 
   it('should return not_available for a missing page', async function () {
-    await assertRefused('https://paper-fixture.org/missing', { outcome: 'not_available' });
+    await assertNothingExtracted('https://paper-fixture.org/missing', { outcome: 'not_available' });
   });
 
   it('should return not_available for openreview.net', async function () {
-    await assertRefused('https://openreview.net/forum', { outcome: 'not_available' });
+    await assertNothingExtracted('https://openreview.net/forum', { outcome: 'not_available' });
   });
 
   it('should return blocked for a 403 without reading the challenge page', async function () {
-    await assertRefused('https://paper-fixture.org/403', { outcome: 'blocked' });
+    await assertNothingExtracted('https://paper-fixture.org/403', { outcome: 'blocked' });
   });
 
   it('should return blocked for a 202 without reading the challenge page', async function () {
-    await assertRefused('https://paper-fixture.org/202', { outcome: 'blocked' });
+    await assertNothingExtracted('https://paper-fixture.org/202', { outcome: 'blocked' });
   });
 
   it('should return rate_limited with the wait for a 429', async function () {
-    await assertRefused('https://paper-fixture.org/429', { outcome: 'rate_limited', retryAfter: 7 });
+    await assertNothingExtracted('https://paper-fixture.org/429', { outcome: 'rate_limited', retryAfter: 7 });
+  });
+
+  it('should convert the date of a 429 to seconds', async function () {
+    const { outcome, retryAfter } = await extractPage('https://paper-fixture.org/429-with-date');
+    assert.equal(outcome, 'rate_limited');
+    assert.ok(retryAfter > 300 && retryAfter <= 600, `retryAfter ${retryAfter}`);
+  });
+
+  it('should ignore the status of the frames and scripts of a page', async function () {
+    const { abstract, outcome, finalUrl } = await extractPage('https://www.aaai.org/with-frame-and-script');
+    assert.equal(abstract, 'We study local fixtures.');
+    assert.equal(outcome, 'found');
+    assert.equal(finalUrl, 'https://www.aaai.org/with-frame-and-script');
+    assert.ok(web.requests.includes('www.aaai.org/frame'));
+    assert.ok(web.requests.includes('www.aaai.org/missing.js'));
+  });
+
+  it('should reject when Chrome cannot be launched', async function () {
+    await assert.rejects(extract('https://paper-fixture.org/found', { launchOptions: { executablePath: '/missing/chrome' } }));
   });
 
   it('should return rate_limited without a wait for a 503 that does not give one', async function () {
-    await assertRefused('https://paper-fixture.org/503', { outcome: 'rate_limited' });
+    await assertNothingExtracted('https://paper-fixture.org/503', { outcome: 'rate_limited' });
   });
 
   it('should return blocked for a 401 that asks to log in', async function () {
-    await assertRefused('https://paper-fixture.org/401-with-login', { outcome: 'blocked' });
+    await assertNothingExtracted('https://paper-fixture.org/401-with-login', { outcome: 'blocked' });
   });
 
   it('should keep the refusal of a page that never finishes loading', async function () {
-    await assertRefused('https://www.aaai.org/busy-429', { outcome: 'rate_limited', retryAfter: 7 });
+    await assertNothingExtracted('https://www.aaai.org/busy-429', { outcome: 'rate_limited', retryAfter: 7 });
   });
 
   it('should return error for a readable page that never finishes loading', async function () {
-    await assertRefused('https://www.aaai.org/busy-200', { outcome: 'error', error: 'Navigation timeout of 15000 ms exceeded' });
+    await assertNothingExtracted('https://www.aaai.org/busy-200', { outcome: 'error', error: 'Navigation timeout of 15000 ms exceeded' });
   });
 
   it('should return rate_limited when the arXiv API refuses a rewritten url', async function () {
@@ -160,25 +193,25 @@ describe('Extraction outcomes', function () {
   });
 
   it('should return error for a 500', async function () {
-    await assertRefused('https://paper-fixture.org/500', { outcome: 'error', error: 'HTTP status code: 500' });
+    await assertNothingExtracted('https://paper-fixture.org/500', { outcome: 'error', error: 'HTTP status code: 500' });
   });
 
   it('should return error for a redirect without a location', async function () {
-    await assertRefused('https://paper-fixture.org/302-without-location', {
+    await assertNothingExtracted('https://paper-fixture.org/302-without-location', {
       outcome: 'error',
       error: 'HTTP status code: 302',
     });
   });
 
   it('should return the error of a rule that cannot read the page', async function () {
-    await assertRefused('https://ieeexplore.ieee.org/document/1/', {
+    await assertNothingExtracted('https://ieeexplore.ieee.org/document/1/', {
       outcome: 'error',
       error: 'no global metadata',
     });
   });
 
   it('should return error when navigation gives no response', async function () {
-    await assertRefused('about:blank', { outcome: 'error', error: 'No response from about:blank', finalUrl: null });
+    await assertNothingExtracted('about:blank', { outcome: 'error', error: 'No response from about:blank', finalUrl: null });
   });
 
   it('should return error when the url cannot be loaded', async function () {
@@ -188,7 +221,7 @@ describe('Extraction outcomes', function () {
   });
 
   it('should return the refusal of a page reached through a meta refresh', async function () {
-    await assertRefused('https://paper-fixture.org/refreshes-to-429', {
+    await assertNothingExtracted('https://paper-fixture.org/refreshes-to-429', {
       outcome: 'rate_limited',
       retryAfter: 7,
       finalUrl: 'https://paper-fixture.org/429',
@@ -210,12 +243,18 @@ describe('Extraction outcomes', function () {
       assert.equal(finalUrl, 'https://paper-fixture.org/found');
     });
 
+    it('should give the rules the html of the final page', async function () {
+      const { abstract, pdf } = await extractPage('https://resolver-fixture.org/ieee');
+      assert.equal(abstract, 'We study metadata.');
+      assert.equal(pdf, 'https://ieeexplore.ieee.org/iel7/2.pdf');
+    });
+
     it('should return blocked for a 202', async function () {
-      await assertRefused('https://resolver-fixture.org/202', { outcome: 'blocked', finalUrl: 'https://paper-fixture.org/202' });
+      await assertNothingExtracted('https://resolver-fixture.org/202', { outcome: 'blocked', finalUrl: 'https://paper-fixture.org/202' });
     });
 
     it('should return rate_limited with the wait for a 429', async function () {
-      await assertRefused('https://resolver-fixture.org/429', { outcome: 'rate_limited', retryAfter: 7, finalUrl: 'https://paper-fixture.org/429' });
+      await assertNothingExtracted('https://resolver-fixture.org/429', { outcome: 'rate_limited', retryAfter: 7, finalUrl: 'https://paper-fixture.org/429' });
     });
   });
 
@@ -228,20 +267,20 @@ describe('Extraction outcomes', function () {
     });
 
     it('should return blocked when the paper is refused', async function () {
-      await assertRefused('https://doi.org/10.1000/blocked', { outcome: 'blocked', finalUrl: 'https://paper-fixture.org/403' });
+      await assertNothingExtracted('https://doi.org/10.1000/blocked', { outcome: 'blocked', finalUrl: 'https://paper-fixture.org/403' });
     });
 
     it('should return rate_limited when the resolver refuses', async function () {
-      await assertRefused('https://doi.org/10.1000/limited', { outcome: 'rate_limited', retryAfter: 11 });
+      await assertNothingExtracted('https://doi.org/10.1000/limited', { outcome: 'rate_limited', retryAfter: 11 });
     });
 
     it('should return not_available when the DOI does not exist', async function () {
-      await assertRefused('https://doi.org/10.1000/missing', { outcome: 'not_available' });
+      await assertNothingExtracted('https://doi.org/10.1000/missing', { outcome: 'not_available' });
     });
 
     it('should stop after three hops when the resolver never leaves its host', async function () {
       const url = 'https://doi.org/10.1000/stuck';
-      await assertRefused(url, { outcome: 'error', error: `Too many redirects from ${url}` });
+      await assertNothingExtracted(url, { outcome: 'error', error: `Too many redirects from ${url}` });
       assert.equal(web.requests.filter((request) => request === 'doi.org/10.1000/stuck').length, 4);
     });
   });

@@ -2034,27 +2034,29 @@ describe('OpenReview Client', function () {
     }
   });
 
-  it('should expose how long to wait when the abstract extraction is rate limited', async function () {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () => Response.json(
-      { name: 'RateLimitError', message: 'try again later', status: 503, outcome: 'rate_limited' },
-      { status: 503, headers: { 'Retry-After': '7' } }
-    );
-
-    try {
-      await assert.rejects(
-        () => Tools.extractAbstract('https://arxiv.org/abs/2012.09491'),
-        (error) => {
-          assert.equal(error.name, 'ExtractAbstractError');
-          assert.equal(error.status, 503);
-          assert.equal(error.retryAfter, 7);
-          assert.equal(error.toJson().retryAfter, 7);
-          return true;
-        }
+  [['7', 7], ['0', 0], ['Tue, 29 Dec 2026 12:00:00 GMT', undefined]].forEach(([header, retryAfter]) => {
+    it(`should expose ${retryAfter} as the wait when the abstract extraction gives Retry-After ${header}`, async function () {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async () => Response.json(
+        { name: 'RateLimitError', message: 'try again later', status: 503, outcome: 'rate_limited' },
+        { status: 503, headers: { 'Retry-After': header } }
       );
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+
+      try {
+        await assert.rejects(
+          () => Tools.extractAbstract('https://arxiv.org/abs/2012.09491'),
+          (error) => {
+            assert.equal(error.name, 'ExtractAbstractError');
+            assert.equal(error.status, 503);
+            assert.equal(error.retryAfter, retryAfter);
+            assert.equal(error.toJson().retryAfter, retryAfter);
+            return true;
+          }
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 
 }

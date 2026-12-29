@@ -20,13 +20,17 @@ describe('GET /metadata', () => {
     server.close();
   });
 
-  const request = async (extractAbstract, query = '?url=https%3A%2F%2Fdoi.org%2F10.1000%2F1') => {
-    const logs = [];
-    const app = createApp({ extractAbstract, writeLog: (entry) => logs.push(entry) });
+  const send = async (options, query = '?url=https%3A%2F%2Fdoi.org%2F10.1000%2F1') => {
+    const app = createApp(options);
     app.set('env', 'test');
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/metadata${query}`);
+    return fetch(`http://127.0.0.1:${server.address().port}/metadata${query}`);
+  };
+
+  const request = async (extractAbstract, query) => {
+    const logs = [];
+    const response = await send({ extractAbstract, writeLog: (entry) => logs.push(entry) }, query);
     assert.equal(logs.length, 1);
     const { durationMs, ...log } = logs[0];
     assert.ok(Number.isInteger(durationMs) && durationMs >= 0);
@@ -42,6 +46,15 @@ describe('GET /metadata', () => {
     outcome: 'found',
     status: 200,
   };
+
+  it('writes each log entry as one line of JSON', async (t) => {
+    const consoleLog = t.mock.method(console, 'log', () => {});
+    await send({ extractAbstract: async () => ({ ...emptyResult, outcome: 'not_available' }) });
+    const lines = consoleLog.mock.calls.map((call) => call.arguments[0]);
+    assert.equal(lines.length, 1);
+    assert.doesNotMatch(lines[0], /\n/);
+    assert.equal(JSON.parse(lines[0]).outcome, 'not_available');
+  });
 
   it('returns 200 with the abstract and pdf when found', async () => {
     const { response, log } = await request(async () => ({ ...emptyResult, abstract: 'We study.', pdf: 'https://publisher.org/1.pdf', outcome: 'found' }));
