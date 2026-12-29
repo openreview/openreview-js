@@ -87,18 +87,7 @@ const rewriteUrl = (srcUrl) => {
   return `http://export.arxiv.org/api/query?id_list=${arxivId}`;
 };
 
-const MAX_REFRESH_DELAY_SECONDS = 5;
-
-const getRefreshUrl = async (page) => {
-  const metaTag = await page.$('meta[http-equiv="refresh" i]');
-  const content = await metaTag?.evaluate((element) => element.getAttribute('content'));
-  const [, delay, target] = content?.match(/^\s*(\d+)[\d.]*\s*[;,]\s*(?:url\s*=\s*)?["']?(.+?)["']?\s*$/i) ?? [];
-  if (!target || Number(delay) > MAX_REFRESH_DELAY_SECONDS) return null;
-  return URL.parse(target, page.url())?.href ?? null;
-};
-
 export {
-  getRefreshUrl,
   shouldEnableJavaScript,
   shouldEnableMultiRedirect,
   htmlTidyOptions,
