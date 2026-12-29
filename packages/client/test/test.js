@@ -2376,4 +2376,11 @@ describe('DBLP conversion', function () {
       assert.throws(() => Tools.convertDblpXmlToNote(xml), { message: 'Something went wrong parsing the dblp xml' }, xml);
     }
   });
+
+  it('should trim the key and publtype attributes', function () {
+    const { externalId, content } = Tools.convertDblpXmlToNote('<article key=" j/a/1 " publtype=" informal "><title>T</title></article>');
+    assert.strictEqual(externalId, 'dblp:j/a/1');
+    assert.strictEqual(content.venueid.value, 'dblp.org/j/A');
+    assert(content._bibtex.value.startsWith('@article{DBLP:j/a/1,\n  publtype={informal},\n'), content._bibtex.value);
+  });
 });
