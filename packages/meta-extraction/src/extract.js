@@ -115,11 +115,12 @@ const followHops = async (url, { skipTidy, launchOptions }) => {
   let shouldSkipTidy = skipTidy;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
-    const rewrittenUrl = rewriteUrl(currentUrl);
-    if (rewrittenUrl) {
+    let rewrittenUrl = rewriteUrl(currentUrl);
+    while (rewrittenUrl) {
       console.log(`Rewriting ${currentUrl} to ${rewrittenUrl}`);
       currentUrl = rewrittenUrl;
       shouldSkipTidy = true;
+      rewrittenUrl = rewriteUrl(currentUrl);
     }
 
     const { nextUrl, ...result } = await visit(currentUrl, { skipTidy: shouldSkipTidy, launchOptions });
