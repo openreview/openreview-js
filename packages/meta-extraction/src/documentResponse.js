@@ -3,30 +3,45 @@ const getHeader = (headers, name) => {
   return key && headers[key];
 };
 
+const REFRESH_REASONS = ['metaTagRefresh', 'httpHeaderRefresh'];
+const MAX_REFRESH_DELAY_SECONDS = 5;
+
 /**
- * Returns a function that gives the latest response the page got for its own document, or null.
- * It works even when page.goto() rejects.
+ * Follows what Chrome reports about the document of a page. `getDocumentResponse` gives the latest
+ * response the page got for its own document, even when page.goto() rejects, and `getRefreshUrl`
+ * the web address that document refreshes to within a few seconds. Both give null when there is none.
  *
  * With request interception on, page.goto() gives the right body but the status and headers of the
  * redirect before it when Chrome upgrades that redirect from http to https.
  */
-const trackDocumentResponse = async (page) => {
+const trackDocument = async (page) => {
   const session = await page.createCDPSession();
   const { frameTree } = await session.send('Page.getFrameTree');
+  const mainFrameId = frameTree.frame.id;
   let documentResponse = null;
+  let refreshUrl = null;
+
   session.on('Network.responseReceived', ({ frameId, loaderId, requestId, response }) => {
-    if (frameId !== frameTree.frame.id || requestId !== loaderId) return;
+    if (frameId !== mainFrameId || requestId !== loaderId) return;
+    refreshUrl = null;
     documentResponse = {
       status: response.status,
       url: response.url,
       retryAfter: getHeader(response.headers, 'retry-after'),
     };
   });
-  await session.send('Network.enable');
+  session.on('Page.frameScheduledNavigation', ({ frameId, reason, delay, url }) => {
+    if (frameId !== mainFrameId || !REFRESH_REASONS.includes(reason)) return;
+    refreshUrl = delay <= MAX_REFRESH_DELAY_SECONDS && /^https?:/.test(url) ? url : null;
+  });
+  await Promise.all([session.send('Network.enable'), session.send('Page.enable')]);
 
-  return () => documentResponse;
+  return {
+    getDocumentResponse: () => documentResponse,
+    getRefreshUrl: () => refreshUrl,
+  };
 };
 
 export {
-  trackDocumentResponse
+  trackDocument
 };
