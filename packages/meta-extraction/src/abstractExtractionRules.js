@@ -673,7 +673,7 @@ const ijcaiOrgRule = {
   executeRule: async (html, page) => {
     console.log(' run ijcai.org rule');
     const highwirePressTags = await gatherHighwirePressTags(page);
-    const abstract = await selectElemTextEvidence(page,'div.article__abstract');
+    const abstract = await selectElemTextEvidence(page,'.article__abstract');
 
     const allEvidence = [
       ...highwirePressTags,
@@ -764,7 +764,7 @@ const worldscientificComRule = {
 const iscaSpeechOrgRule = {
   shouldApplyRule: (url) => /isca-speech.org/.test(url) || /isca-archive.org/.test(url),
   executeRule: async (html, page) => {
-    const abstract = await selectElemTextEvidence(page, 'div#abstract>p');
+    const abstract = await selectElemTextEvidence(page, 'div#abstract');
     const pdf = await selectElemAttrEvidence(page, 'div.w3-content div.w3-center a', 'href');
     const allEvidence = [
       { type: 'abstract', value: abstract },
