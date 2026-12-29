@@ -18,7 +18,7 @@ const createApp = ({ extractAbstract, writeLog = writeJsonLine }) => {
 
   app.get('/metadata', async (req, res) => {
     const startTime = performance.now();
-    const { url } = req.query;
+    const url = typeof req.query.url === 'string' ? req.query.url : null;
 
     const logRequest = ({ status, message, outcome = null, source = null, finalUrl = null }) => writeLog({
       severity: getSeverity(status, outcome),
