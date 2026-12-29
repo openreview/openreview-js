@@ -2402,10 +2402,12 @@ describe('DBLP conversion', function () {
     assert.strictEqual(content.title.value, 'T');
   });
 
-  it('should convert a record that has no attributes', function () {
-    const { content } = Tools.convertDblpXmlToNote('<article><title>T</title></article>');
-    assert.strictEqual(content.title.value, 'T');
-    assert.strictEqual('venueid' in content, false);
+  it('should convert a record that has no key', function () {
+    for (const xml of [ '<article><title>T</title></article>', '<article mdate="2019-01-01"><title>T</title></article>' ]) {
+      const { content } = Tools.convertDblpXmlToNote(xml);
+      assert.strictEqual(content.title.value, 'T');
+      assert.strictEqual('venueid' in content, false);
+    }
   });
 
   it('should convert a record that has only attributes', function () {
