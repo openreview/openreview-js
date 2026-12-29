@@ -889,6 +889,7 @@ describe('OpenReview Client', function () {
       {
         externalId: 'dblp:conf/acl/KimBL16',
         cdate: 1451606400000,
+        pdate: Date.UTC(2016, 11, 31),
         content: {
           venue: { value: 'ACL (1) 2016' },
           venueid: { value: 'dblp.org/conf/ACL/2016' },
@@ -906,6 +907,7 @@ describe('OpenReview Client', function () {
       {
         externalId: 'dblp:conf/acl/1987',
         cdate: 536457600000,
+        pdate: Date.UTC(1987, 11, 31),
         content: {
           venue: { value: 'ACL 1987' },
           venueid: { value: 'dblp.org/conf/ACL/1987' },
@@ -919,6 +921,7 @@ describe('OpenReview Client', function () {
       {
         externalId: 'dblp:conf/acl/Rajasekaran95',
         cdate: 788918400000,
+        pdate: Date.UTC(1995, 11, 31),
         content: {
           venue: { value: 'ACL 1995' },
           venueid: { value: 'dblp.org/conf/ACL/1995' },
@@ -932,6 +935,7 @@ describe('OpenReview Client', function () {
       {
         externalId: 'dblp:conf/aaai/TanYWHTS16',
         cdate: 1451606400000,
+        pdate: Date.UTC(2016, 11, 31),
         content: {
           venue: { value: 'AAAI 2016' },
           venueid: { value: 'dblp.org/conf/AAAI/2016' },
@@ -952,6 +956,7 @@ describe('OpenReview Client', function () {
       {
         externalId: 'dblp:conf/bic-ta/Liu22',
         cdate: 1640995200000,
+        pdate: Date.UTC(2022, 11, 31),
         content: {
           title: {value: 'The Utilities of Evolutionary Multiobjective Optimization for Neural Architecture Search - An Empirical Perspective'},
           _bibtex: {value: '@inproceedings{DBLP:conf/bic-ta/Liu22,\n  author={Xukun Liu},\n  title={The Utilities of Evolutionary Multiobjective Optimization for Neural Architecture Search - An Empirical Perspective},\n  year={2022},\n  cdate={1640995200000},\n  pages={179-195},\n  url={https://doi.org/10.1007/978-981-99-1549-1_15},\n  booktitle={BIC-TA},\n  crossref={conf/bic-ta/2022}\n}\n'},
@@ -968,12 +973,8 @@ describe('OpenReview Client', function () {
       const note = Tools.convertDblpXmlToNote(dblpXmls[i]);
       const resolvedNote = resolved[i];
       assert.strictEqual(note.externalId, resolvedNote.externalId);
-      if (resolvedNote.pdate) {
-        assert.equal(note.pdate, resolvedNote.pdate);
-      }
-      if (resolvedNote.cdate) {
-        assert.equal(note.cdate, resolvedNote.cdate);
-      }
+      assert.equal(note.pdate, resolvedNote.pdate);
+      assert.equal(note.cdate, resolvedNote.cdate);
       for (const [ key, { value } ] of Object.entries(resolvedNote.content)) {
         if (Array.isArray(value)) {
           assert.equal(note.content[key].value.length, value.length);
