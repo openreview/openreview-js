@@ -2370,4 +2370,10 @@ describe('DBLP conversion', function () {
     assert.strictEqual(empty.content.title.value, '');
     assert.strictEqual(empty.content._bibtex.value.includes('title='), false);
   });
+
+  it('should reject xml that has no DBLP record with data', function () {
+    for (const xml of [ '', 'not xml', '<foo/>', '<article/>', '<article></article>', '<article>\n</article>' ]) {
+      assert.throws(() => Tools.convertDblpXmlToNote(xml), { message: 'Something went wrong parsing the dblp xml' }, xml);
+    }
+  });
 });
