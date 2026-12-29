@@ -819,7 +819,7 @@ export default class Tools {
     const removeDigitsRegEx = /\s\d{4}$/;
     const removeTrailingPeriod = /\.$/;
 
-    const xmlParser = new XMLParser({ ignoreAttributes: false });
+    const xmlParser = new XMLParser({ ignoreAttributes: false, preserveOrder: true, parseTagValue: false, trimValues: false });
 
     const entryTypes = [
       'article',
@@ -838,66 +838,60 @@ export default class Tools {
       'unpublished'
     ];
 
-    const getRawDataValue = rawData => {
-      const rawDataType = this.variableType(rawData);
-      if (rawDataType === 'object') {
-        return rawData['#text'];
-      } else {
-        return rawData;
-      }
-    };
+    const getTagName = node => Object.keys(node).find(key => key !== ':@');
 
-    const getAuthorData = authorData => {
-      const author = getRawDataValue(authorData);
-      return {
-        author: author.replace(removeDigitsRegEx, '').replaceAll('(', '').replaceAll(')', ''),
-        authorid: ''
-      };
-    };
+    const joinText = nodes => nodes.map(node => {
+      const tagName = getTagName(node);
+      return tagName === '#text' ? node[tagName] : joinText(node[tagName]);
+    }).join('');
 
-    const entryToData = entryElement => {
+    const getText = nodes => joinText(nodes)
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean)
+      .join(' ');
+
+    const getAuthorName = authorNodes => getText(authorNodes)
+      .replace(removeDigitsRegEx, '')
+      .replaceAll('(', '')
+      .replaceAll(')', '');
+
+    const entryToData = rootNodes => {
       const data = {};
-      data.type = entryTypes.find(type => entryElement[type]) || 'misc';
-      const rawData = entryElement[data.type];
-      data.key = rawData['@_key'];
-      data.publtype = rawData['@_publtype'];
-      data.authors = [];
-      data.authorids = [];
-      // TODO: Check if we want to include rawData.editor too or keep empty authors
-      if (Array.isArray(rawData.author)) {
-        for (const authorData of rawData.author) {
-          const { author, authorid } = getAuthorData(authorData);
-          data.authors.push(author);
-          data.authorids.push(authorid);
-        }
-      } else if (this.variableType(rawData.author) === 'string' || this.variableType(rawData.author) === 'object') {
-        const { author, authorid } = getAuthorData(rawData.author);
-        data.authors.push(author);
-        data.authorids.push(authorid);
-      }
+      data.type = entryTypes.find(type => rootNodes.some(node => node[type])) || 'misc';
+      const entryNode = rootNodes.find(node => node[data.type]);
+      const fieldNodes = entryNode[data.type];
+      const getFieldText = fieldName => {
+        const fieldNode = fieldNodes.find(node => node[fieldName]);
+        return fieldNode && getText(fieldNode[fieldName]);
+      };
 
-      // TODO: What do we do with titles like: Learning Perceptually-Grounded Semantics in The L<sub>0</sub> Project?
-      // Multiple Kernel <i>k</i>-Means Clustering with Matrix-Induced Regularization.
-      data.title = getRawDataValue(rawData.title)?.trim()?.replace('\n', '')?.replace(removeTrailingPeriod, '');
-      data.year = parseInt(getRawDataValue(rawData.year), 10);
-      data.month = getRawDataValue(rawData.month);
+      data.key = entryNode[':@']?.['@_key'];
+      data.publtype = entryNode[':@']?.['@_publtype'];
+      // TODO: Check if we want to include editor too or keep empty authors
+      data.authors = fieldNodes.filter(node => node.author).map(node => getAuthorName(node.author));
+      data.authorids = data.authors.map(() => '');
+
+      data.title = getFieldText('title')?.replace(removeTrailingPeriod, '');
+      data.year = parseInt(getFieldText('year'), 10);
+      data.month = getFieldText('month');
 
       if (data.year) {
         const cdateString = data.month ? `${data.month} ${data.year}` : data.year;
         data.cdate = Date.parse(cdateString);
       }
 
-      data.journal = getRawDataValue(rawData.journal);
-      data.volume = getRawDataValue(rawData.volume);
-      data.number = getRawDataValue(rawData.number);
-      data.chapter = getRawDataValue(rawData.chapter);
-      data.pages = getRawDataValue(rawData.pages);
-      data.url = Array.isArray(rawData.ee) ? getRawDataValue(rawData.ee[0]) : getRawDataValue(rawData.ee);
-      data.isbn = Array.isArray(rawData.isbn) ? getRawDataValue(rawData.isbn[0]) : getRawDataValue(rawData.isbn); // TODO: Check if we want to concatenate this with ands
-      data.booktitle = getRawDataValue(rawData.booktitle);
-      data.crossref = getRawDataValue(rawData.crossref);
-      data.publisher = getRawDataValue(rawData.publisher);
-      data.school = getRawDataValue(rawData.school);
+      data.journal = getFieldText('journal');
+      data.volume = getFieldText('volume');
+      data.number = getFieldText('number');
+      data.chapter = getFieldText('chapter');
+      data.pages = getFieldText('pages');
+      data.url = getFieldText('ee');
+      data.isbn = getFieldText('isbn'); // TODO: Check if we want to concatenate this with ands
+      data.booktitle = getFieldText('booktitle');
+      data.crossref = getFieldText('crossref');
+      data.publisher = getFieldText('publisher');
+      data.school = getFieldText('school');
 
       for (const key of Object.keys(data)) {
         if (data[key] === undefined || data[key] === null) {
@@ -936,18 +930,18 @@ export default class Tools {
       return bibtexComponents.join('');
     };
 
-    let dblpJson;
+    let dblpNodes;
     try {
-      dblpJson = xmlParser.parse(dblpXml);
+      dblpNodes = xmlParser.parse(dblpXml);
     } catch (err) {
       throw new Error('Something went wrong parsing the dblp xml', { cause: err });
     }
 
-    if (Object.keys(dblpJson).length === 0) {
+    if (dblpNodes.length === 0) {
       throw new Error('Something went wrong parsing the dblp xml');
     }
 
-    const data = entryToData(dblpJson);
+    const data = entryToData(dblpNodes);
 
     const note = {
       externalId: `dblp:${data.key}`,

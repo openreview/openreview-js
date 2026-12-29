@@ -922,11 +922,11 @@ describe('OpenReview Client', function () {
         content: {
           venue: { value: 'ACL 1995' },
           venueid: { value: 'dblp.org/conf/ACL/1995' },
-          _bibtex: { value: '@inproceedings{DBLP:conf/acl/Rajasekaran95,\n  author={Sanguthevar Rajasekaran},\n  title={TAL Recognition in O(M(n)) Time},\n  year={1995},\n  cdate={788918400000},\n  pages={166-173},\n  url={http://aclweb.org/anthology/P/P95/P95-1023.pdf},\n  booktitle={ACL},\n  crossref={conf/acl/1995}\n}\n' },
+          _bibtex: { value: '@inproceedings{DBLP:conf/acl/Rajasekaran95,\n  author={Sanguthevar Rajasekaran},\n  title={TAL Recognition in O(M(n2)) Time},\n  year={1995},\n  cdate={788918400000},\n  pages={166-173},\n  url={http://aclweb.org/anthology/P/P95/P95-1023.pdf},\n  booktitle={ACL},\n  crossref={conf/acl/1995}\n}\n' },
           authors: { value: [ 'Sanguthevar Rajasekaran' ] },
           authorids: { value: [ '' ] },
           pdf: { value: 'http://aclweb.org/anthology/P/P95/P95-1023.pdf' },
-          title: { value: 'TAL Recognition in O(M(n)) Time' }
+          title: { value: 'TAL Recognition in O(M(n2)) Time' }
         }
       },
       {
@@ -2293,5 +2293,81 @@ describe('ACL Anthology conversion', function () {
   it('should read a month given as a range or as a number', function () {
     assert.strictEqual(Tools.convertACLJsonToNote({ ...aclRecord, month: 'June-July' }).pdate, Date.UTC(2023, 5, 1));
     assert.strictEqual(Tools.convertACLJsonToNote({ ...aclRecord, month: '11' }).pdate, Date.UTC(2023, 10, 1));
+  });
+});
+
+describe('DBLP conversion', function () {
+  const articleXml = fields => `<article key="j/a/1"><author>Jo Smith</author>${fields}</article>`;
+
+  const assertTitle = (titleXml, expectedTitle) => {
+    const { content } = Tools.convertDblpXmlToNote(articleXml(titleXml));
+    assert.strictEqual(content.title.value, expectedTitle);
+    assert(content._bibtex.value.includes(`\n  title={${expectedTitle}}`), content._bibtex.value);
+  };
+
+  it('should keep the text inside inline tags of a title', function () {
+    assertTitle('<title>On <i>k</i>-Means.</title>', 'On k-Means');
+    assertTitle('<title>The L<sub>0</sub> Project?</title>', 'The L0 Project?');
+    assertTitle('<title><i>k</i>-Means Clustering</title>', 'k-Means Clustering');
+    assertTitle('<title>A <i>b <sup>2</sup></i> c</title>', 'A b 2 c');
+    assertTitle('<title><i>Quo vadis</i></title>', 'Quo vadis');
+  });
+
+  it('should keep number-like values as DBLP wrote them', function () {
+    assertTitle('<title>1984</title>', '1984');
+
+    const { content } = Tools.convertDblpXmlToNote(articleXml('<title>T</title><volume>0</volume><number>007</number><pages>1.10</pages>'));
+    assert(content._bibtex.value.includes('\n  volume={0},\n  number={007},\n  pages={1.10}\n'), content._bibtex.value);
+  });
+
+  it('should turn line breaks into a space and keep other whitespace', function () {
+    assertTitle('<title>\n  Learning\n    to <i>rank\r\n</i>papers.\n</title>', 'Learning to rank papers');
+    assertTitle('<title>Two  spaces and\u00a0a non-breaking one</title>', 'Two  spaces and\u00a0a non-breaking one');
+  });
+
+  it('should decode entities in a title with or without tags', function () {
+    assertTitle('<title>P &amp; Q: a &lt; b &gt; c</title>', 'P & Q: a < b > c');
+    assertTitle('<title>P &amp; <i>Q</i>: a &lt; b &gt; <sub>c</sub></title>', 'P & Q: a < b > c');
+    assertTitle('<title>The &amp;lt; entity</title>', 'The &lt; entity');
+  });
+
+  it('should read a title element that has an attribute', function () {
+    assertTitle('<title bibtex="x">On <i>k</i>-Means.</title>', 'On k-Means');
+  });
+
+  it('should keep the text inside inline tags of the other fields', function () {
+    const { content } = Tools.convertDblpXmlToNote(
+      '<article key="j/a/1"><author>Jo <i>van</i> Smith 0001</author><title>T</title><year>2019</year><journal>J. <i>K</i>-Theory</journal></article>'
+    );
+    assert.deepStrictEqual(content.authors.value, [ 'Jo van Smith' ]);
+    assert.strictEqual(content.venue.value, 'J. K-Theory 2019');
+    assert(content._bibtex.value.includes('\n  author={Jo van Smith},'), content._bibtex.value);
+    assert(content._bibtex.value.includes('\n  journal={J. K-Theory}\n'), content._bibtex.value);
+  });
+
+  it('should keep an author name made only of digits', function () {
+    const { content } = Tools.convertDblpXmlToNote('<article key="j/a/1"><author>1984</author><author>Jo Smith</author><title>T</title></article>');
+    assert.deepStrictEqual(content.authors.value, [ '1984', 'Jo Smith' ]);
+    assert.deepStrictEqual(content.authorids.value, [ '', '' ]);
+  });
+
+  it('should use the first value of a repeated field', function () {
+    const { content } = Tools.convertDblpXmlToNote(articleXml(
+      '<title>First</title><title>Second</title><year>2019</year><journal>J</journal><journal>K</journal><ee>https://a.org/1.pdf</ee><ee>https://b.org/2</ee>'
+    ));
+    assert.strictEqual(content.title.value, 'First');
+    assert.strictEqual(content.venue.value, 'J 2019');
+    assert.strictEqual(content.pdf.value, 'https://a.org/1.pdf');
+    assert.strictEqual('html' in content, false);
+  });
+
+  it('should leave a missing or empty title out of the bibtex', function () {
+    const missing = Tools.convertDblpXmlToNote(articleXml(''));
+    assert.strictEqual(missing.content.title.value, undefined);
+    assert.strictEqual(missing.content._bibtex.value.includes('title='), false);
+
+    const empty = Tools.convertDblpXmlToNote(articleXml('<title></title>'));
+    assert.strictEqual(empty.content.title.value, '');
+    assert.strictEqual(empty.content._bibtex.value.includes('title='), false);
   });
 });
