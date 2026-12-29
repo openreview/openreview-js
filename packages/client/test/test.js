@@ -2383,4 +2383,33 @@ describe('DBLP conversion', function () {
     assert.strictEqual(content.venueid.value, 'dblp.org/j/A');
     assert(content._bibtex.value.startsWith('@article{DBLP:j/a/1,\n  publtype={informal},\n'), content._bibtex.value);
   });
+
+  it('should read the month, chapter, isbn and school', function () {
+    const { cdate, content } = Tools.convertDblpXmlToNote(articleXml(
+      '<title>T</title><year>2019</year><month>May</month><chapter>3</chapter><isbn>978-0-00-000000-2</isbn><school>MIT</school>'
+    ));
+    assert.strictEqual(new Date(cdate).getMonth(), 4);
+    assert.strictEqual(new Date(cdate).getFullYear(), 2019);
+    for (const field of [ 'month={May}', 'chapter={3}', 'isbn={978-0-00-000000-2}', 'school={MIT}' ]) {
+      assert(content._bibtex.value.includes(`\n  ${field}`), content._bibtex.value);
+    }
+  });
+
+  it('should convert a record that follows an xml declaration', function () {
+    const { externalId, content } = Tools.convertDblpXmlToNote(`<?xml version="1.0"?>\n${articleXml('<title>T</title>')}`);
+    assert.strictEqual(externalId, 'dblp:j/a/1');
+    assert.strictEqual(content.title.value, 'T');
+  });
+
+  it('should convert a record that has no attributes', function () {
+    const { content } = Tools.convertDblpXmlToNote('<article><title>T</title></article>');
+    assert.strictEqual(content.title.value, 'T');
+    assert.strictEqual('venueid' in content, false);
+  });
+
+  it('should convert a record that has only attributes', function () {
+    const { externalId, content } = Tools.convertDblpXmlToNote('<article key="j/a/1"/>');
+    assert.strictEqual(externalId, 'dblp:j/a/1');
+    assert.deepStrictEqual(content.authors.value, []);
+  });
 });
