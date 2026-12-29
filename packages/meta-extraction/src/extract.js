@@ -33,30 +33,31 @@ const buildResult = (fields) => ({
 
 const tidyHtml = promisify(htmlTidy);
 
+const buildRefusal = ({ status, url, retryAfter }) => {
+  const outcome = classifyRefusal(status);
+  if (!outcome) return null;
+  return buildResult({
+    outcome,
+    error: outcome === OUTCOMES.error ? `HTTP status code: ${status}` : null,
+    retryAfter: outcome === OUTCOMES.rateLimited ? parseRetryAfter(retryAfter) : null,
+    finalUrl: url,
+  });
+};
+
 const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
-  let finalUrl = null;
+  const getDocumentResponse = await trackDocumentResponse(page);
   try {
-    const getDocumentResponse = await trackDocumentResponse(page);
     const navigationResponse = await page.goto(url, {
       waitUntil: enableJavaScript ? 'networkidle0' : 'domcontentloaded',
     });
-    const documentResponse = await getDocumentResponse();
+    const documentResponse = getDocumentResponse();
     if (!navigationResponse || !documentResponse) throw new Error(`No response from ${url}`);
+    console.log(`HTTP status code: ${documentResponse.status}`);
 
-    const { status, retryAfter } = documentResponse;
-    finalUrl = documentResponse.url;
-    console.log(`HTTP status code: ${status}`);
+    const refusal = buildRefusal(documentResponse);
+    if (refusal) return refusal;
 
-    const refusal = classifyRefusal(status);
-    if (refusal === OUTCOMES.error) throw new Error(`HTTP status code: ${status}`);
-    if (refusal) {
-      return buildResult({
-        outcome: refusal,
-        retryAfter: refusal === OUTCOMES.rateLimited ? parseRetryAfter(retryAfter) : null,
-        finalUrl,
-      });
-    }
-
+    const finalUrl = documentResponse.url;
     if (shouldEnableMultiRedirect(finalUrl)) return { nextUrl: finalUrl };
 
     const rawHtml = await navigationResponse.text();
@@ -71,7 +72,13 @@ const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
       finalUrl,
     });
   } catch (error) {
-    return buildResult({ outcome: OUTCOMES.error, error: error.message, finalUrl });
+    const documentResponse = getDocumentResponse();
+    const refusal = documentResponse && buildRefusal(documentResponse);
+    return refusal ?? buildResult({
+      outcome: OUTCOMES.error,
+      error: error.message,
+      finalUrl: documentResponse?.url ?? null,
+    });
   }
 };
 

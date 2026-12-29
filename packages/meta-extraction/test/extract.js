@@ -14,6 +14,8 @@ const challengePage = `<!DOCTYPE html><html><head><title>Just a moment</title>
 <meta name="description" content="Checking that you are not a bot.">
 </head><body><p>Wait</p></body></html>`;
 
+const busyPage = '<!DOCTYPE html><html><head><title>Wait</title><script src="/never-answers.js"></script></head><body></body></html>';
+
 const redirectTo = (location) => ({ status: 302, headers: { location } });
 
 const pages = {
@@ -31,6 +33,10 @@ const pages = {
   'resolver-fixture.org/202': redirectTo('http://paper-fixture.org/202'),
   'resolver-fixture.org/429': redirectTo('http://paper-fixture.org/429'),
 
+  'paper-fixture.org/401-with-login': { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="papers"' }, body: challengePage },
+  'www.aaai.org/busy-429': { status: 429, headers: { 'Retry-After': '7' }, body: busyPage },
+  'www.aaai.org/busy-200': { body: busyPage },
+  'www.aaai.org/never-answers.js': { neverAnswers: true },
   'openreview.net/forum': { body: paperPage },
   'ieeexplore.ieee.org/document/1/': { body: plainPage },
   'export.arxiv.org/api/query?id_list=2012.09491': { status: 429, headers: { 'Retry-After': '3' }, body: 'Rate exceeded.' },
@@ -113,6 +119,18 @@ describe('Extraction outcomes', function () {
 
   it('should return rate_limited without a wait for a 503 that does not give one', async function () {
     await assertRefused('https://paper-fixture.org/503', { outcome: 'rate_limited' });
+  });
+
+  it('should return blocked for a 401 that asks to log in', async function () {
+    await assertRefused('https://paper-fixture.org/401-with-login', { outcome: 'blocked' });
+  });
+
+  it('should keep the refusal of a page that never finishes loading', async function () {
+    await assertRefused('https://www.aaai.org/busy-429', { outcome: 'rate_limited', retryAfter: 7 });
+  });
+
+  it('should return error for a readable page that never finishes loading', async function () {
+    await assertRefused('https://www.aaai.org/busy-200', { outcome: 'error', error: 'Navigation timeout of 15000 ms exceeded' });
   });
 
   it('should return rate_limited when the arXiv API refuses a rewritten url', async function () {
