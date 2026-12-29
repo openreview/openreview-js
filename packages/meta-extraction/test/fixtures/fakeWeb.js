@@ -15,10 +15,11 @@ const listen = (server) => new Promise((resolve) => {
  */
 const startFakeWeb = async (pages) => {
   const requests = [];
+  const pagesByKey = new Map(Object.entries(pages));
   const respond = (req, res) => {
     const key = `${req.headers.host}${req.url}`;
     requests.push(key);
-    const page = pages[key] ?? { status: 404 };
+    const page = pagesByKey.get(key) ?? { status: 404 };
     const {
       status = 200,
       headers = {},
