@@ -30,7 +30,10 @@ const classifyRefusal = (status) => {
 /** Converts a Retry-After header, in seconds or as an HTTP date, to seconds. Returns null when unknown. */
 const parseRetryAfter = (header, now = Date.now()) => {
   const value = header?.trim() ?? '';
-  if (/^\d+$/.test(value)) return Number(value);
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) ? seconds : null;
+  }
   if (!value.endsWith('GMT')) return null;
   const date = Date.parse(value);
   return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - now) / 1000));
