@@ -45,12 +45,15 @@ const buildRefusal = ({ status, url, retryAfter }) => {
   });
 };
 
-const readPage = async (page, url, { holdPage, getDocumentResponse, getRefreshUrl, enableJavaScript, skipTidy }) => {
+const readPage = async (page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
+  const { catchUp, waitForLoad, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
     const navigationResponse = await page.goto(url, {
       waitUntil: enableJavaScript ? 'networkidle0' : 'domcontentloaded',
     });
     holdPage();
+    // Puppeteer listens on its own session, which can hear of a response first.
+    await catchUp();
     const documentResponse = getDocumentResponse();
     if (!navigationResponse || !documentResponse) throw new Error(`No response from ${url}`);
     console.log(`HTTP status code: ${documentResponse.status}`);
@@ -59,11 +62,15 @@ const readPage = async (page, url, { holdPage, getDocumentResponse, getRefreshUr
     if (refusal) return { result: refusal };
 
     const finalUrl = documentResponse.url;
-    if (shouldEnableMultiRedirect(finalUrl)) return { nextUrl: getRefreshUrl() ?? finalUrl };
+    if (shouldEnableMultiRedirect(finalUrl)) {
+      await waitForLoad();
+      return { nextUrl: getRefreshUrl() ?? finalUrl };
+    }
 
     const rawHtml = await navigationResponse.text();
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
-    const { abstract, pdf, error } = await runAllRules(html, page, finalUrl);
+    const { abstract, pdf, error } = await runAllRules(html, page, finalUrl)
+      .catch((ruleError) => ({ error: getErrorMessage(ruleError) }));
     if (abstract || pdf) {
       return {
         result: buildResult({
@@ -75,6 +82,7 @@ const readPage = async (page, url, { holdPage, getDocumentResponse, getRefreshUr
       };
     }
 
+    await waitForLoad();
     return {
       result: buildResult({
         outcome: error ? OUTCOMES.error : OUTCOMES.notAvailable,
@@ -107,18 +115,14 @@ const visit = async (browser, url, skipTidy) => {
   page.setDefaultTimeout(timeout);
   await page.setJavaScriptEnabled(enableJavaScript);
   await page.setRequestInterception(true);
-  const { getDocumentResponse, getRefreshUrl } = await trackDocument(page);
+  const trackedDocument = await trackDocument(page);
   let isLoaded = false;
   const holdPage = () => { isLoaded = true; };
   // A page that navigates away while it is read gives a mix of two pages, and Chrome follows a refresh even with JavaScript off.
-  const isPageHeld = () => isLoaded || (!enableJavaScript && getDocumentResponse() !== null);
+  const isPageHeld = () => isLoaded || (!enableJavaScript && trackedDocument.getDocumentResponse() !== null);
   initRequestInterception(page, enableJavaScript, isRewritable, isPageHeld);
 
-  try {
-    return await readPage(page, url, { holdPage, getDocumentResponse, getRefreshUrl, enableJavaScript, skipTidy });
-  } finally {
-    await page.close();
-  }
+  return readPage(page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy });
 };
 
 const followHops = async (browser, url, skipTidy) => {
