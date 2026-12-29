@@ -1190,7 +1190,8 @@ export default class Tools {
    *
    * @static
    * @param {string} url - The url from which the abstract and the PDF are to be extracted
-   * @returns {object} The abstract and the PDF
+   * @returns {object} The abstract and the PDF, with the outcome of the extraction and its source
+   * @throws {OpenReviewError} With `retryAfter`, in seconds, when the service says how long to wait before trying again
    */
   static async extractAbstract(url) {
     const metaExtractionUrl = 'https://meta-extraction-wivlbyt6ga-uc.a.run.app/metadata';
@@ -1213,10 +1214,12 @@ export default class Tools {
     }
 
     const contentType = result.headers.get('content-type');
+    const retryAfterHeader = result.headers.get('retry-after');
     throw new OpenReviewError({
       name: 'ExtractAbstractError',
       message: (contentType && contentType.indexOf('application/json') !== -1) ? JSON.stringify(await result.json()) : await result.text(),
-      status: result.status || 500
+      status: result.status || 500,
+      retryAfter: /^\d+$/.test(retryAfterHeader) ? Number(retryAfterHeader) : undefined
     });
   }
 }
