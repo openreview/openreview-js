@@ -27,6 +27,8 @@ const classifyRefusal = (status) => {
   return status >= 200 && status < 300 ? null : OUTCOMES.error;
 };
 
+const ASCTIME_DATE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
+
 /** Converts a Retry-After header, in seconds or as an HTTP date, to seconds. Returns null when unknown. */
 const parseRetryAfter = (header, now = Date.now()) => {
   const value = header?.trim() ?? '';
@@ -34,8 +36,10 @@ const parseRetryAfter = (header, now = Date.now()) => {
     const seconds = Number(value);
     return Number.isSafeInteger(seconds) ? seconds : null;
   }
-  if (!value.endsWith('GMT')) return null;
-  const date = Date.parse(value);
+  // An HTTP date in the asctime format is in UTC but does not say so.
+  const httpDate = ASCTIME_DATE.test(value) ? `${value} GMT` : value;
+  if (!httpDate.endsWith('GMT')) return null;
+  const date = Date.parse(httpDate);
   return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - now) / 1000));
 };
 
