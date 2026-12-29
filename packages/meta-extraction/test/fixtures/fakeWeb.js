@@ -44,7 +44,6 @@ const startFakeWeb = async (pages) => {
   return {
     requests,
     launchOptions: {
-      downloadBehavior: { policy: 'deny' },
       args: [
         `--host-resolver-rules=MAP http-only-fixture.org:443 127.0.0.1:9, MAP *:80 127.0.0.1:${plainPort}, MAP *:443 127.0.0.1:${tlsPort}`,
         '--ignore-certificate-errors',
