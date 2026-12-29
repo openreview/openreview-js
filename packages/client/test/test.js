@@ -2025,6 +2025,7 @@ describe('OpenReview Client', function () {
           assert.match(error.message, /Error: Page not found/);
           assert.equal(error.status, 404);
           assert.equal('retryAfter' in error, false);
+          assert.equal('retryAfter' in error.toJson(), false);
           return true;
         }
       );
@@ -2047,6 +2048,7 @@ describe('OpenReview Client', function () {
           assert.equal(error.name, 'ExtractAbstractError');
           assert.equal(error.status, 503);
           assert.equal(error.retryAfter, 7);
+          assert.equal(error.toJson().retryAfter, 7);
           return true;
         }
       );

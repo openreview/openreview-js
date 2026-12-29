@@ -38,7 +38,8 @@ export default class OpenReviewError extends Error {
       message: this.message,
       status: this.status,
       ...(stack ? { stack } : {}),
-      ...(this.details ? { details: this.details } : {})
+      ...(this.details ? { details: this.details } : {}),
+      ...(this.retryAfter !== undefined ? { retryAfter: this.retryAfter } : {})
     };
   }
 }
