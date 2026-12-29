@@ -44,7 +44,7 @@ const urlWriteRegexMap = [
   },
 ];
 
-const initRequestInterception = (page, enableJavaScript, isRewritable) => {
+const initRequestInterception = (page, enableJavaScript, isRewritable, isPageHeld) => {
   if (!page.browser().process()?.pid) return;
   page.on('request', async (interceptedRequest) => {
     if (interceptedRequest.isInterceptResolutionHandled()) return;
@@ -55,6 +55,12 @@ const initRequestInterception = (page, enableJavaScript, isRewritable) => {
       : ['document'];
     if (!allowedResources.includes(resType)) {
       interceptedRequest.abort('aborted' /* = ErrorCode*/);
+      return;
+    }
+
+    // Unlike 'blockedbyclient', 'aborted' leaves the current document in place.
+    if (isPageHeld() && interceptedRequest.isNavigationRequest() && interceptedRequest.frame() === page.mainFrame()) {
+      interceptedRequest.abort('aborted');
       return;
     }
 
@@ -81,7 +87,18 @@ const rewriteUrl = (srcUrl) => {
   return `http://export.arxiv.org/api/query?id_list=${arxivId}`;
 };
 
+const MAX_REFRESH_DELAY_SECONDS = 5;
+
+const getRefreshUrl = async (page) => {
+  const metaTag = await page.$('meta[http-equiv="refresh" i]');
+  const content = await metaTag?.evaluate((element) => element.getAttribute('content'));
+  const [, delay, target] = content?.match(/^\s*(\d+)[\d.]*\s*[;,]\s*(?:url\s*=\s*)?["']?(.+?)["']?\s*$/i) ?? [];
+  if (!target || Number(delay) > MAX_REFRESH_DELAY_SECONDS) return null;
+  return URL.parse(target, page.url())?.href ?? null;
+};
+
 export {
+  getRefreshUrl,
   shouldEnableJavaScript,
   shouldEnableMultiRedirect,
   htmlTidyOptions,

@@ -15,9 +15,10 @@ const challengePage = `<!DOCTYPE html><html><head><title>Just a moment</title>
 </head><body><p>Wait</p></body></html>`;
 
 const busyPage = '<!DOCTYPE html><html><head><title>Wait</title><script src="/never-answers.js"></script></head><body></body></html>';
-// The long body keeps tidy busy until the refresh has replaced the page.
-const refreshPage = (url) => `<!DOCTYPE html><html><head><title>Wait</title><meta http-equiv="refresh" content="0;url=${url}"></head>
-<body>${'<p>Wait</p>'.repeat(20000)}</body></html>`;
+const longBody = '<p>Wait</p>'.repeat(20000);
+const abstractTag = '<meta name="citation_abstract" content="We study refreshes.">';
+const refreshPage = (content, metaTags = '') => `<!DOCTYPE html><html><head><title>Wait</title>${metaTags}
+<meta http-equiv="refresh" content="${content}"></head><body>${longBody}</body></html>`;
 
 const arxivFeed = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Paper</title><summary>We study feeds.</summary>
@@ -49,8 +50,18 @@ const pages = {
   'www.aaai.org/busy-429': { status: 429, headers: { 'Retry-After': '7' }, body: busyPage },
   'www.aaai.org/busy-200': { body: busyPage },
   'www.aaai.org/never-answers.js': { neverAnswers: true },
-  'paper-fixture.org/refreshes-to-429': { body: refreshPage('/429') },
-  'paper-fixture.org/refreshes-to-found': { body: refreshPage('/found') },
+  'paper-fixture.org/refreshes-to-429': { body: refreshPage('0;url=/429') },
+  'paper-fixture.org/refreshes-to-found': { body: refreshPage("5; URL='/found'") },
+  'paper-fixture.org/refreshes-to-arxiv': { body: refreshPage('0;url=https://arxiv.org/abs/2012.00001') },
+  'paper-fixture.org/refreshes-to-itself': { body: refreshPage('0;url=/refreshes-to-itself') },
+  'paper-fixture.org/refreshes-later': { body: refreshPage('300;url=/found') },
+  'paper-fixture.org/abstract-refreshes-to-429': { body: refreshPage('0;url=/429', abstractTag) },
+  'paper-fixture.org/abstract-refreshes-to-download': { body: refreshPage('0;url=/download', abstractTag) },
+  'paper-fixture.org/abstract-refreshes-to-unreachable': { body: refreshPage('0;url=http://127.0.0.1:9/', abstractTag) },
+  'paper-fixture.org/download': { headers: { 'Content-Disposition': 'attachment; filename="paper.pdf"' }, body: 'pdf' },
+  'paper-fixture.org/needs-cookie': (req) => (req.headers.cookie?.includes('seen=1')
+    ? { body: paperPage }
+    : { headers: { 'Set-Cookie': 'seen=1' }, body: refreshPage('0;url=/needs-cookie') }),
   'paper-fixture.org/429-with-date': {
     status: 429,
     headers: { 'Retry-After': new Date(Date.now() + 600_000).toUTCString() },
@@ -69,7 +80,10 @@ const pages = {
   'linkinghub.elsevier.com/retrieve/pii/FOUND': { body: '<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found">' },
   'doi.org/10.1000/blocked': redirectTo('https://linkinghub.elsevier.com/retrieve/pii/BLOCKED'),
   'linkinghub.elsevier.com/retrieve/pii/BLOCKED': { body: '<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/403">' },
-  'doi.org/10.1000/limited': { status: 429, headers: { 'Retry-After': '11' } },
+  'doi.org/10.1000/limited': { status: 429, headers: { 'retry-after': '11' } },
+  'doi.org/10.1000/slow': redirectTo('https://linkinghub.elsevier.com/retrieve/pii/SLOW'),
+  'linkinghub.elsevier.com/retrieve/pii/SLOW': { body: '<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/slow">' },
+  'paper-fixture.org/slow': { body: paperPage, delay: 1500 },
   'doi.org/10.1000/stuck': { body: plainPage },
 };
 
@@ -192,6 +206,14 @@ describe('Extraction outcomes', function () {
     });
   });
 
+  it('should read raw html when asked to skip tidy', async function () {
+    const { abstract } = await extract('http://export.arxiv.org/api/query?id_list=2012.00001', {
+      skipTidy: true,
+      launchOptions: web.launchOptions,
+    });
+    assert.equal(abstract, 'We study feeds.');
+  });
+
   it('should return error for a 500', async function () {
     await assertNothingExtracted('https://paper-fixture.org/500', { outcome: 'error', error: 'HTTP status code: 500' });
   });
@@ -220,21 +242,48 @@ describe('Extraction outcomes', function () {
     assert.match(error, /invalid URL/);
   });
 
-  // Chrome follows the refresh while the page is being read, so either page may be the one described.
-  [
-    ['refreshes-to-429', { outcome: 'rate_limited', retryAfter: 7, finalUrl: 'https://paper-fixture.org/429' }],
-    ['refreshes-to-found', {
-      abstract: 'We study local fixtures.',
-      pdf: 'https://paper-fixture.org/paper.pdf',
-      outcome: 'found',
-      finalUrl: 'https://paper-fixture.org/found',
-    }],
-  ].forEach(([path, refreshedResult]) => {
-    it(`should describe a single page when a page ${path}`, async function () {
-      const url = `https://paper-fixture.org/${path}`;
-      const result = await extractPage(url);
-      const expected = result.finalUrl === url ? { outcome: 'not_available', finalUrl: url } : refreshedResult;
-      assert.deepEqual(result, { abstract: null, pdf: null, error: null, source: 'scrape', retryAfter: null, ...expected });
+  describe('when the page has a meta refresh', function () {
+    it('should return the refusal of the page it leads to', async function () {
+      await assertNothingExtracted('https://paper-fixture.org/refreshes-to-429', {
+        outcome: 'rate_limited',
+        retryAfter: 7,
+        finalUrl: 'https://paper-fixture.org/429',
+      });
+    });
+
+    it('should read the page it leads to', async function () {
+      const { abstract, finalUrl } = await extractPage('https://paper-fixture.org/refreshes-to-found');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://paper-fixture.org/found');
+    });
+
+    it('should rewrite an arXiv link it leads to', async function () {
+      const { abstract } = await extractPage('https://paper-fixture.org/refreshes-to-arxiv');
+      assert.equal(abstract, 'We study feeds.');
+    });
+
+    it('should keep the cookies of the first page', async function () {
+      const { abstract } = await extractPage('https://paper-fixture.org/needs-cookie');
+      assert.equal(abstract, 'We study local fixtures.');
+    });
+
+    ['429', 'download', 'unreachable'].forEach((target) => {
+      it(`should keep the abstract of a page that refreshes to ${target}`, async function () {
+        const url = `https://paper-fixture.org/abstract-refreshes-to-${target}`;
+        const { abstract, outcome, finalUrl } = await extractPage(url);
+        assert.equal(abstract, 'We study refreshes.');
+        assert.equal(outcome, 'found');
+        assert.equal(finalUrl, url);
+      });
+    });
+
+    it('should not wait for a refresh that is minutes away', async function () {
+      await assertNothingExtracted('https://paper-fixture.org/refreshes-later', { outcome: 'not_available' });
+    });
+
+    it('should return not_available for a page that keeps refreshing to itself', async function () {
+      await assertNothingExtracted('https://paper-fixture.org/refreshes-to-itself', { outcome: 'not_available' });
+      assert.equal(web.requests.filter((request) => request === 'paper-fixture.org/refreshes-to-itself').length, 4);
     });
   });
 
@@ -267,6 +316,12 @@ describe('Extraction outcomes', function () {
       assert.equal(abstract, 'We study local fixtures.');
       assert.equal(outcome, 'found');
       assert.equal(finalUrl, 'https://paper-fixture.org/found');
+    });
+
+    it('should wait for a paper that answers slowly', async function () {
+      const { abstract, finalUrl } = await extractPage('https://doi.org/10.1000/slow');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://paper-fixture.org/slow');
     });
 
     it('should return blocked when the paper is refused', async function () {
