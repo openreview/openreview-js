@@ -40,6 +40,11 @@ describe('parseRetryAfter', function () {
     assert.equal(parseRetryAfter('Tue, 29 Dec 2026 12:01:30 GMT', now), 90);
   });
 
+  it('should read a date in the asctime format as UTC', function () {
+    assert.equal(parseRetryAfter('Tue Dec 29 12:01:30 2026', now), 90);
+    assert.equal(parseRetryAfter('Fri Jan  1 12:00:00 2027', now), 3 * 24 * 60 * 60);
+  });
+
   it('should round a partial second up', function () {
     assert.equal(parseRetryAfter('Tue, 29 Dec 2026 12:01:30 GMT', now + 500), 90);
   });
