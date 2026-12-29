@@ -2024,6 +2024,29 @@ describe('OpenReview Client', function () {
           assert.equal(error.name, 'ExtractAbstractError');
           assert.match(error.message, /Error: Page not found/);
           assert.equal(error.status, 404);
+          assert.equal('retryAfter' in error, false);
+          return true;
+        }
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('should expose how long to wait when the abstract extraction is rate limited', async function () {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => Response.json(
+      { name: 'RateLimitError', message: 'try again later', status: 503, outcome: 'rate_limited' },
+      { status: 503, headers: { 'Retry-After': '7' } }
+    );
+
+    try {
+      await assert.rejects(
+        () => Tools.extractAbstract('https://arxiv.org/abs/2012.09491'),
+        (error) => {
+          assert.equal(error.name, 'ExtractAbstractError');
+          assert.equal(error.status, 503);
+          assert.equal(error.retryAfter, 7);
           return true;
         }
       );
