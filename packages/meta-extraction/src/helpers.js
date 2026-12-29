@@ -87,7 +87,18 @@ const rewriteUrl = (srcUrl) => {
   return `http://export.arxiv.org/api/query?id_list=${arxivId}`;
 };
 
+// Chrome sometimes never exits after a navigation that became a download.
+const closeBrowser = async (browser, timeout = 5000) => {
+  const killTimer = setTimeout(() => browser.process()?.kill('SIGKILL'), timeout);
+  try {
+    await browser.close();
+  } finally {
+    clearTimeout(killTimer);
+  }
+};
+
 export {
+  closeBrowser,
   shouldEnableJavaScript,
   shouldEnableMultiRedirect,
   htmlTidyOptions,

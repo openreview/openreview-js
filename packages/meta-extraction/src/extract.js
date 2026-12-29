@@ -7,6 +7,7 @@ import { runAllRules } from './abstractExtractionRules.js';
 import { trackDocument } from './documentResponse.js';
 import { OUTCOMES, classifyRefusal, getErrorMessage, parseRetryAfter } from './outcomes.js';
 import {
+  closeBrowser,
   shouldEnableJavaScript,
   htmlTidyOptions,
   urlWriteRegexMap,
@@ -159,7 +160,7 @@ const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
     console.log('extractionResult: ', extractionResult);
     return extractionResult;
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
   }
 };
 
