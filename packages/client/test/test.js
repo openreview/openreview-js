@@ -2373,7 +2373,7 @@ describe('DBLP conversion', function () {
   });
 
   it('should reject xml that has no DBLP record with data', function () {
-    for (const xml of [ '', 'not xml', '<foo/>', '<article/>', '<article></article>', '<article>\n</article>' ]) {
+    for (const xml of [ '', 'not xml', '<article', '<foo/>', '<foo key="a/b"><title>T</title></foo>', '<article/>', '<article></article>', '<article>\n</article>' ]) {
       assert.throws(() => Tools.convertDblpXmlToNote(xml), { message: 'Something went wrong parsing the dblp xml' }, xml);
     }
   });
