@@ -856,10 +856,17 @@ export default class Tools {
       .replaceAll('(', '')
       .replaceAll(')', '');
 
-    const entryToData = rootNodes => {
+    const isEntryWithData = node => {
+      const tagName = getTagName(node);
+      if (!entryTypes.includes(tagName)) {
+        return false;
+      }
+      return Boolean(node[':@']) || node[tagName].some(child => getTagName(child) !== '#text');
+    };
+
+    const entryToData = entryNode => {
       const data = {};
-      data.type = entryTypes.find(type => rootNodes.some(node => node[type])) || 'misc';
-      const entryNode = rootNodes.find(node => node[data.type]);
+      data.type = getTagName(entryNode);
       const fieldNodes = entryNode[data.type];
       const getFieldText = fieldName => {
         const fieldNode = fieldNodes.find(node => node[fieldName]);
@@ -937,11 +944,12 @@ export default class Tools {
       throw new Error('Something went wrong parsing the dblp xml', { cause: err });
     }
 
-    if (dblpNodes.length === 0) {
+    const entryNode = dblpNodes.find(isEntryWithData);
+    if (!entryNode) {
       throw new Error('Something went wrong parsing the dblp xml');
     }
 
-    const data = entryToData(dblpNodes);
+    const data = entryToData(entryNode);
 
     const note = {
       externalId: `dblp:${data.key}`,
