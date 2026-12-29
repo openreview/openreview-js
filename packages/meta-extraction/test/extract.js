@@ -15,6 +15,9 @@ const challengePage = `<!DOCTYPE html><html><head><title>Just a moment</title>
 </head><body><p>Wait</p></body></html>`;
 
 const busyPage = '<!DOCTYPE html><html><head><title>Wait</title><script src="/never-answers.js"></script></head><body></body></html>';
+// The long body keeps tidy busy until the refresh has replaced the page.
+const refreshPage = (url) => `<!DOCTYPE html><html><head><title>Wait</title><meta http-equiv="refresh" content="0;url=${url}"></head>
+<body>${'<p>Wait</p>'.repeat(20000)}</body></html>`;
 
 const redirectTo = (location) => ({ status: 302, headers: { location } });
 
@@ -37,6 +40,8 @@ const pages = {
   'www.aaai.org/busy-429': { status: 429, headers: { 'Retry-After': '7' }, body: busyPage },
   'www.aaai.org/busy-200': { body: busyPage },
   'www.aaai.org/never-answers.js': { neverAnswers: true },
+  'paper-fixture.org/refreshes-to-429': { body: refreshPage('/429') },
+  'paper-fixture.org/refreshes-to-found': { body: refreshPage('/found') },
   'openreview.net/forum': { body: paperPage },
   'ieeexplore.ieee.org/document/1/': { body: plainPage },
   'export.arxiv.org/api/query?id_list=2012.09491': { status: 429, headers: { 'Retry-After': '3' }, body: 'Rate exceeded.' },
@@ -166,6 +171,21 @@ describe('Extraction outcomes', function () {
     const { outcome, error } = await extractPage('not a url');
     assert.equal(outcome, 'error');
     assert.match(error, /invalid URL/);
+  });
+
+  it('should return the refusal of a page reached through a meta refresh', async function () {
+    await assertRefused('https://paper-fixture.org/refreshes-to-429', {
+      outcome: 'rate_limited',
+      retryAfter: 7,
+      finalUrl: 'https://paper-fixture.org/429',
+    });
+  });
+
+  it('should read the page reached through a meta refresh', async function () {
+    const { abstract, outcome, finalUrl } = await extractPage('https://paper-fixture.org/refreshes-to-found');
+    assert.equal(abstract, 'We study local fixtures.');
+    assert.equal(outcome, 'found');
+    assert.equal(finalUrl, 'https://paper-fixture.org/found');
   });
 
   describe('when Chrome upgrades a redirect from http to https', function () {
