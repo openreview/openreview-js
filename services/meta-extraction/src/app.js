@@ -2,7 +2,7 @@ import express from 'express';
 
 const WARNING_OUTCOMES = ['rate_limited', 'blocked', 'error'];
 
-const getHost = (url) => (URL.canParse(url) ? new URL(url).host : null);
+const getHost = (url) => URL.parse(url)?.host ?? null;
 
 const getSeverity = (status, outcome) => {
   if (status === 500) return 'ERROR';

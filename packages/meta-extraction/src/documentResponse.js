@@ -6,8 +6,8 @@ const getHeader = (headers, name) => {
 /**
  * Returns a function that gives the response of the document the page currently shows, or null.
  *
- * With request interception on, the response from page.goto() is one redirect behind when Chrome
- * upgrades a redirect from http to https, so a 202 or a 429 is reported as the 302 before it.
+ * With request interception on, page.goto() gives the right body but the status and headers of the
+ * redirect before it when Chrome upgrades that redirect from http to https.
  */
 const trackDocumentResponse = async (page) => {
   const session = await page.createCDPSession();

@@ -2,16 +2,12 @@ import assert from 'assert';
 import { classifyRefusal, parseRetryAfter } from '../src/outcomes.js';
 
 describe('classifyRefusal', function () {
-  const expectedOutcomes = {
-    blocked: [202, 401, 402, 403, 406, 418, 451],
-    // eslint-disable-next-line camelcase
-    rate_limited: [429, 503],
-    // eslint-disable-next-line camelcase
-    not_available: [404, 410],
-    error: [300, 302, 304, 400, 405, 500, 502, 504, 520],
-  };
-
-  Object.entries(expectedOutcomes).forEach(([outcome, statuses]) => {
+  [
+    ['blocked', [202, 401, 402, 403, 406, 418, 451]],
+    ['rate_limited', [429, 503]],
+    ['not_available', [404, 410]],
+    ['error', [300, 302, 304, 400, 405, 500, 502, 504, 520]],
+  ].forEach(([outcome, statuses]) => {
     it(`should classify ${statuses.join(', ')} as ${outcome}`, function () {
       statuses.forEach((status) => assert.equal(classifyRefusal(status), outcome, `status ${status}`));
     });

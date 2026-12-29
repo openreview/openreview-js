@@ -1,3 +1,4 @@
+import { promisify } from 'node:util';
 import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
@@ -30,12 +31,7 @@ const buildResult = (fields) => ({
   ...fields,
 });
 
-const tidyHtml = (rawHtml) => new Promise((resolve, reject) => {
-  htmlTidy(rawHtml, htmlTidyOptions, (err, html) => {
-    if (err) reject(err);
-    else resolve(html);
-  });
-});
+const tidyHtml = promisify(htmlTidy);
 
 const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
   let finalUrl = null;
@@ -64,7 +60,7 @@ const readPage = async (page, url, { enableJavaScript, skipTidy }) => {
     if (shouldEnableMultiRedirect(finalUrl)) return { nextUrl: finalUrl };
 
     const rawHtml = await navigationResponse.text();
-    const html = skipTidy ? rawHtml : await tidyHtml(rawHtml);
+    const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
     const { abstract, pdf, error } = await runAllRules(html, page, finalUrl);
     if (error) throw new Error(error);
 
@@ -101,25 +97,22 @@ const visit = async (url, { skipTidy, launchOptions }) => {
 
 const followHops = async (url, { skipTidy, launchOptions }) => {
   let currentUrl = url;
-  let isOriginalPage = true;
+  let shouldSkipTidy = skipTidy;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
     const rewrittenUrl = rewriteUrl(currentUrl);
     if (rewrittenUrl) {
       console.log(`Rewriting ${currentUrl} to ${rewrittenUrl}`);
       currentUrl = rewrittenUrl;
-      isOriginalPage = false;
+      shouldSkipTidy = true;
     }
 
-    const { nextUrl, ...result } = await visit(currentUrl, {
-      skipTidy: skipTidy || !isOriginalPage,
-      launchOptions,
-    });
+    const { nextUrl, ...result } = await visit(currentUrl, { skipTidy: shouldSkipTidy, launchOptions });
     if (!nextUrl) return result;
 
     console.log(`Redirecting to ${nextUrl}`);
     currentUrl = nextUrl;
-    isOriginalPage = false;
+    shouldSkipTidy = true;
   }
 
   return buildResult({
