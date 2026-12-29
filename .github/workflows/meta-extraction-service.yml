@@ -20,6 +20,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - name: Install dependencies
+        run: npm ci
+        working-directory: services/meta-extraction
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - name: Run tests
+        run: npm test
+        working-directory: services/meta-extraction
+
   docker:
     runs-on: ubuntu-24.04
 
