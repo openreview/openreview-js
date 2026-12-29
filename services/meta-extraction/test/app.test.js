@@ -110,20 +110,22 @@ describe('GET /metadata', () => {
     });
   });
 
-  it('returns 400 when the url is missing', async () => {
-    const { response, log } = await request(async () => assert.fail('should not extract'), '');
-    assert.equal(response.status, 400);
-    assert.equal((await response.json()).name, 'ValidationError');
-    assert.deepEqual(log, {
-      severity: 'INFO',
-      message: 'URL is required',
-      host: null,
-      finalHost: null,
-      source: null,
-      outcome: null,
-      status: 400,
+  for (const [description, query] of [['missing', ''], ['repeated', '?url=https://arxiv.org/abs/1&url=x']]) {
+    it(`returns 400 when the url is ${description}`, async () => {
+      const { response, log } = await request(async () => assert.fail('should not extract'), query);
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).name, 'ValidationError');
+      assert.deepEqual(log, {
+        severity: 'INFO',
+        message: 'URL is required',
+        host: null,
+        finalHost: null,
+        source: null,
+        outcome: null,
+        status: 400,
+      });
     });
-  });
+  }
 
   describe('with a package version that does not report outcomes', () => {
     it('returns 200 for a result', async () => {
