@@ -3,7 +3,7 @@ FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3
 ENV USER=openreview
 ENV HOME=/home/$USER
 
-# Shared libraries Chrome needs to run headless under Puppeteer, plus tidy for HTML cleanup
+# Shared libraries Chrome needs to run headless under Puppeteer, plus tidy for HTML cleanup and unzip for Puppeteer's Chrome download
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -40,6 +40,7 @@ RUN apt-get update && \
     libxss1 \
     libxtst6 \
     tidy \
+    unzip \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -ms /bin/bash $USER && \
