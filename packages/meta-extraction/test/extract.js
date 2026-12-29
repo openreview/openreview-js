@@ -22,6 +22,10 @@ const refreshPage = (content, metaTags = '') => `<!DOCTYPE html><html><head><tit
 const needsCookie = (refresh) => (req) => (req.headers.cookie?.includes('seen=1')
   ? { body: paperPage }
   : { headers: { 'Set-Cookie': 'seen=1' }, body: refreshPage(refresh) });
+const manyImages = Array.from({ length: 1000 }, (_, i) => `<img src="/image-${i}">`).join('');
+const leavingPage = (target) => `<html><head><title>Wait</title></head><body><script>
+addEventListener('load', () => setTimeout(() => { location.href = '${target}'; }, 50));
+</script></body></html>`;
 // The page counts as loaded after 500 ms without requests, and the comment keeps tidy busy for a second more.
 const movingPage = `<!DOCTYPE html><html><head><title>Paper</title>${abstractTag}
 <script>addEventListener('load', () => setTimeout(() => { location.href = '/429'; }, 1000));</script>
@@ -79,6 +83,17 @@ const pages = {
   'paper-fixture.org/empty': { body: longBody },
   'linkinghub.elsevier.com/refreshes-later': { body: refreshPage('2;url=https://paper-fixture.org/found') },
   'ieeexplore.ieee.org/document/77/': { body: refreshPage('0;url=https://paper-fixture.org/found') },
+  'doi.org/10.1000/refreshes': { body: refreshPage('0;url=https://paper-fixture.org/found') },
+  'export.arxiv.org/refreshes': { body: refreshPage('0;url=https://paper-fixture.org/found') },
+  'doi.org/10.1000/refreshes-after-images': {
+    body: `<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found">${manyImages}`,
+  },
+  'www.aaai.org/leaves-for-slow-refusal': { body: leavingPage('/slow-403') },
+  'www.aaai.org/slow-403': { status: 403, delay: 1500, body: '<meta name="description" content="Checking that you are not a bot.">' },
+  'linkinghub.elsevier.com/leaves-for-slow-paper': { body: leavingPage('https://paper-fixture.org/slow') },
+  'paper-fixture.org/abstract-refreshes-to-http': { body: refreshPage('0;url=http://other-fixture.org/429', abstractTag) },
+  'other-fixture.org/429': { status: 429 },
+  'paper-fixture.org/refreshes-to-long-url': { body: refreshPage(`0;url=/found?${'a'.repeat(3000)}`) },
   'http-only-fixture.org/paper': { body: paperPage },
   'www.aaai.org/moves-away': { body: movingPage },
   'www.aaai.org/429': { status: 429, body: '<meta name="description" content="Checking that you are not a bot.">' },
@@ -287,7 +302,7 @@ describe('Extraction outcomes', function () {
       assert.equal(abstract, 'We study local fixtures.');
     });
 
-    ['429', 'download', 'unreachable'].forEach((target) => {
+    ['429', 'http', 'download', 'unreachable'].forEach((target) => {
       it(`should keep the abstract of a page that refreshes to ${target}`, async function () {
         const url = `https://paper-fixture.org/abstract-refreshes-to-${target}`;
         const { abstract, outcome, finalUrl } = await extractPage(url);
@@ -317,6 +332,25 @@ describe('Extraction outcomes', function () {
       assert.equal(abstract, 'We study local fixtures.');
     });
 
+    it('should follow the refresh of doi.org', async function () {
+      const { abstract } = await extractPage('https://doi.org/10.1000/refreshes');
+      assert.equal(abstract, 'We study local fixtures.');
+    });
+
+    it('should follow a refresh that waits for the images of the page', async function () {
+      const { abstract } = await extractPage('https://doi.org/10.1000/refreshes-after-images');
+      assert.equal(abstract, 'We study local fixtures.');
+    });
+
+    it('should follow the refresh of a page that makes its site rule throw', async function () {
+      const { abstract } = await extractPage('https://export.arxiv.org/refreshes');
+      assert.equal(abstract, 'We study local fixtures.');
+    });
+
+    it('should not follow a refresh to an address of thousands of characters', async function () {
+      await assertNothingExtracted('https://paper-fixture.org/refreshes-to-long-url', { outcome: 'not_available' });
+    });
+
     it('should visit the page once when Chrome already followed the refresh', async function () {
       await assertNothingExtracted('https://linkinghub.elsevier.com/refreshes-to-empty', {
         outcome: 'not_available',
@@ -343,6 +377,21 @@ describe('Extraction outcomes', function () {
     it('should return not_available for a page that keeps refreshing to itself', async function () {
       await assertNothingExtracted('https://paper-fixture.org/refreshes-to-itself', { outcome: 'not_available' });
       assert.equal(web.requests.filter((request) => request === 'paper-fixture.org/refreshes-to-itself').length, 4);
+    });
+  });
+
+  describe('when a script leaves for a page that answers slowly', function () {
+    it('should return the refusal of that page', async function () {
+      await assertNothingExtracted('https://www.aaai.org/leaves-for-slow-refusal', {
+        outcome: 'blocked',
+        finalUrl: 'https://www.aaai.org/slow-403',
+      });
+    });
+
+    it('should read that page', async function () {
+      const { abstract, finalUrl } = await extractPage('https://linkinghub.elsevier.com/leaves-for-slow-paper');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://paper-fixture.org/slow');
     });
   });
 
