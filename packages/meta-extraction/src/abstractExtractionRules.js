@@ -69,15 +69,6 @@ const selectElemTextEvidence = async (page, selector) => {
   return textContent.trim();
 };
 
-const selectCombinedElemTextEvidence = async (page, selector) => {
-  const elements = await page.$$(selector);
-  const textContent = await elements.flatMap(async(element) => {
-    if (!element) return [];
-    await page.evaluate((p) => p.textContent, element);
-  }).join('\n');
-  return textContent.trim();
-};
-
 const selectElemAttrEvidence = async (page, selector, contentAttr) => {
   try {
     const maybeAttr = await page.$eval(
@@ -442,13 +433,11 @@ const linkSpringerComRule ={
     const highwirePressTags = await gatherHighwirePressTags(page);
     const openGraphTags = await gatherOpenGraphTags(page);
     const abstractPara = await selectElemTextEvidence(page, 'div#Abs1-content > p');
-    const abstractContent = await selectCombinedElemTextEvidence(page, '#body div.content');
 
     const allEvidence = [
       ...highwirePressTags,
       ...openGraphTags,
       { type: 'abstract', value: abstractPara },
-      { type: 'abstract', value: abstractContent },
     ];
 
     const abstractEvidences = allEvidence.filter(
