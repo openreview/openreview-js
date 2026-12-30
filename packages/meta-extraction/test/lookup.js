@@ -110,7 +110,7 @@ describe('Paper lookups', function () {
         'doi.org/10.1000/broken': redirectTo('https://paper-fixture.org/broken'),
         'paper-fixture.org/broken': { status: 500 },
         'arxiv.org/abs/2012.00001': { body: page({ abstract: 'We study abs pages.', pdf: 'https://arxiv.org/pdf/2012.00001' }) },
-        'arxiv.org/abs/2012.00001v2': { body: page({ abstract: 'We study versions.', pdf: 'https://arxiv.org/pdf/2012.00001v2' }) },
+        'arxiv.org/abs/2012.00001v2': { body: page({ abstract: 'We study versions.', pdf: 'https://arxiv.org/pdf/2012.00001' }) },
         'arxiv.org/abs/math/0309136': { body: page({ abstract: 'We study fibers.', pdf: 'https://arxiv.org/pdf/math/0309136' }) },
         'arxiv.org/abs/2012.00003': {
           body: `<!DOCTYPE html><html><head><title>Paper</title>
@@ -266,12 +266,15 @@ describe('Paper lookups', function () {
       assert.equal(pdf, 'https://arxiv.org/pdf/2012.00001v2');
     });
 
-    it('should not link the pdf of a version that does not exist', async function () {
-      useApis({ openAlex: () => openAlexWork() });
-      const { abstract, pdf, outcome } = await extractPage('https://arxiv.org/abs/2012.00001v99');
-      assert.equal(abstract, 'We study indexes.');
-      assert.equal(pdf, null);
-      assert.equal(outcome, 'found');
+    ['submittedVersion', 'publishedVersion'].forEach((version) => {
+      it(`should not link a ${version} in place of a version that does not exist`, async function () {
+        const location = { version, 'pdf_url': 'https://arxiv.org/pdf/2012.00001' };
+        useApis({ openAlex: () => openAlexWork({ location }) });
+        const { abstract, pdf, outcome } = await extractPage('https://arxiv.org/abs/2012.00001v99');
+        assert.equal(abstract, 'We study indexes.');
+        assert.equal(pdf, null);
+        assert.equal(outcome, 'found');
+      });
     });
 
     it('should not take the title in the description of an abs page for the abstract', async function () {
