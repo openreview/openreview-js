@@ -21,9 +21,8 @@ const isFollowable = (url, delay) => delay <= MAX_REFRESH_DELAY_SECONDS
  * `catchUp` waits for the events Chrome has already sent, and `waitForLoad` for the load event, which
  * comes before Chrome reports a refresh. `readBody` rejects when the document does not end in time.
  *
- * The response of page.goto() is not used because it can belong to an earlier page when a script moves
- * on, and because with request interception on it has the status and headers of the redirect before the
- * document when Chrome upgrades that redirect from http to https.
+ * The response of page.goto() can belong to a page a script has since left, or, with request interception
+ * on, carry the status and headers of a redirect that Chrome upgraded from http to https.
  */
 const trackDocument = async (page) => {
   const session = await page.createCDPSession();
