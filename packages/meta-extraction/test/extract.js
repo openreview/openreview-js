@@ -121,10 +121,20 @@ setTimeout(() => document.querySelector('iframe').remove(), 300);
   },
   'paper-fixture.org/pending-frame': { body: '<script src="https://www.aaai.org/never.js"></script>' },
   'www.aaai.org/image': { headers: { 'content-type': 'image/png' }, body: Buffer.from('89504e470d0a1a0a', 'hex') },
-  'www.aaai.org/leaves-for-download': { body: leavingPage('/download') },
-  'www.aaai.org/download': { headers: { 'content-disposition': 'attachment' }, body: 'file' },
+  'www.aaai.org/leaves-for-no-content': { body: leavingPage('/no-content') },
+  'www.aaai.org/no-content': { status: 204, delay: 1500 },
+  'www.aaai.org/left-by-frame': { body: '<iframe src="/leaving-frame"></iframe>' },
+  'www.aaai.org/leaving-frame': { body: '<script async src="/leaving-frame.js"></script>' },
+  'www.aaai.org/leaving-frame.js': {
+    delay: 1500,
+    headers: { 'content-type': 'text/javascript' },
+    body: 'top.location.href = "/slow-paper"',
+  },
+  'www.aaai.org/leaves-after-slow-frame': { body: `<iframe src="/slow-frame"></iframe>${leavingPage('/slow-redirect')}` },
+  'www.aaai.org/slow-frame': { delay: 1500 },
   'www.aaai.org/leaves-twice': { body: leavingPage('/leaves-again') },
-  'www.aaai.org/leaves-again': { delay: 1500, body: leavingPage('/slow-paper') },
+  'www.aaai.org/leaves-again': { delay: 1500, body: leavingPage('/redirect-chain') },
+  'www.aaai.org/redirect-chain': { ...redirectTo('/slow-redirect'), delay: 1500 },
   'www.aaai.org/leaves-for-unreachable': { body: leavingPage('https://http-only-fixture.org/paper') },
   'www.aaai.org/leaves-for-endless': { body: leavingPage('/endless') },
   'www.aaai.org/endless': { delay: 1500, neverEnds: true, body: paperPage },
@@ -254,7 +264,7 @@ describe('Extraction outcomes', function () {
   });
 
   it('should return error for a readable page that never finishes loading', async function () {
-    await assertNothingExtracted('https://www.aaai.org/busy-200', { outcome: 'error', error: 'Navigation timeout of 15000 ms exceeded' });
+    await assertNothingExtracted('https://www.aaai.org/busy-200', { outcome: 'error', error: 'The page did not finish within 15000 ms' });
   });
 
   it('should return rate_limited when the arXiv API refuses a rewritten url', async function () {
@@ -466,8 +476,20 @@ describe('Extraction outcomes', function () {
       assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
     });
 
-    it('should not wait for a download to load', async function () {
-      const { outcome, error } = await extractPage('https://www.aaai.org/leaves-for-download');
+    it('should follow a frame that moves the whole page', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/left-by-frame');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
+    it('should wait for a slow frame of the page it leaves', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-after-slow-frame');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
+    it('should stop waiting when the response has no content', async function () {
+      const { outcome, error } = await extractPage('https://www.aaai.org/leaves-for-no-content');
       assert.equal(outcome, 'error');
       assert.doesNotMatch(error, /did not finish/);
     });
