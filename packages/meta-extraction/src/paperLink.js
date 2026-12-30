@@ -2,7 +2,7 @@ const DOI_HOSTS = ['doi.org', 'dx.doi.org'];
 const ARXIV_HOSTS = ['arxiv.org', 'www.arxiv.org', 'export.arxiv.org'];
 
 const ARXIV_DOI_PREFIX = '10.48550/arxiv.';
-const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?$/;
+const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?(?:\.pdf)?\/?$/;
 
 const decode = (text) => {
   try {
@@ -35,10 +35,13 @@ const parseDoi = (doi) => {
 /** Returns the ids of the paper a link names, or null when the link must only be scraped. */
 const parsePaperLink = (url) => {
   const { host, pathname } = URL.parse(url) ?? {};
-  if (DOI_HOSTS.includes(host)) return parseDoi(decode(pathname.slice(1)));
-  if (!ARXIV_HOSTS.includes(host)) return null;
-  // Some links contain another arXiv link, so the id follows the last /abs/ or /pdf/.
-  const [, id] = decode(pathname).match(/^\/(?:.*\/)?(?:abs|pdf)\/(.+?)(?:\.pdf)?\/?$/) ?? [];
+  if (![...DOI_HOSTS, ...ARXIV_HOSTS].includes(host)) return null;
+  const path = decode(pathname);
+  // Some links contain another link, such as https://doi.org/https://arxiv.org/abs/2012.00001.
+  const [, innerUrl] = path.match(/^\/(?!10\.).*(https?:\/\/.+)$/s) ?? [];
+  if (innerUrl) return parsePaperLink(innerUrl);
+  if (DOI_HOSTS.includes(host)) return parseDoi(path.slice(1));
+  const [, id] = path.match(/^\/(?:abs|pdf)\/(.+)$/s) ?? [];
   return id ? parseArxivId(id) : null;
 };
 
