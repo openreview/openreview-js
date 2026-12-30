@@ -138,6 +138,13 @@ setTimeout(() => { location.href = '/never'; }, 100);
 setTimeout(() => { location.href = '/slow-redirect'; history.replaceState({}, '', '?retry'); }, 1500);
 </script>`,
   },
+  'www.aaai.org/paper-that-stops-leaving': {
+    body: `<html><head>${abstractTag}</head><body><script>
+setTimeout(() => { location.href = '/never'; }, 100);
+setTimeout(() => window.stop(), 4000);
+</script></body></html>`,
+  },
+  'www.aaai.org/keeps-leaving': { delay: 1500, body: leavingPage('/keeps-leaving') },
   'www.aaai.org/leaves-for-stopping-page': { body: leavingPage('/stopping-page') },
   'www.aaai.org/stopping-page': {
     delay: 1500,
@@ -176,6 +183,23 @@ setTimeout(() => window.stop(), 300);
   'linkinghub.elsevier.com/retrieve/pii/SLOW': { body: '<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/slow">' },
   'paper-fixture.org/slow': { body: paperPage, delay: 1500 },
   'doi.org/10.1000/stuck': { body: plainPage },
+};
+
+const failOnNewPage = (browser) => {
+  browser.newPage = async () => { throw new Error('Connection closed.'); };
+};
+const withBrowser = async (prepare, run) => {
+  const launch = puppeteer.launch;
+  puppeteer.launch = async (options) => {
+    const browser = await launch.call(puppeteer, options);
+    prepare(browser);
+    return browser;
+  };
+  try {
+    await run();
+  } finally {
+    puppeteer.launch = launch;
+  }
 };
 
 describe('Extraction outcomes', function () {
@@ -507,6 +531,20 @@ describe('Extraction outcomes', function () {
       assert.equal(outcome, 'error');
     });
 
+    it('should read a paper whose script gives up on leaving', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/paper-that-stops-leaving');
+      assert.equal(abstract, 'We study refreshes.');
+      assert.equal(finalUrl, 'https://www.aaai.org/paper-that-stops-leaving');
+    });
+
+    it('should return error for a page that never stops leaving', async function () {
+      await assertNothingExtracted('https://www.aaai.org/keeps-leaving', {
+        outcome: 'error',
+        error: 'The page did not finish within 15000 ms',
+        finalUrl: 'https://www.aaai.org/keeps-leaving',
+      });
+    });
+
     it('should stop waiting when the response has no content', async function () {
       const { outcome, error } = await extractPage('https://www.aaai.org/leaves-for-no-content');
       assert.equal(outcome, 'error');
@@ -525,12 +563,16 @@ describe('Extraction outcomes', function () {
       assert.equal(error, 'No response from https://www.aaai.org/leaves-for-unreachable');
     });
 
-    it('should return error for a paper that never ends', async function () {
-      await assertNothingExtracted('https://www.aaai.org/leaves-for-endless', {
-        outcome: 'error',
-        error: 'The page did not finish within 15000 ms',
-        finalUrl: 'https://www.aaai.org/endless',
-      });
+    it('should return error for a paper that never ends and leave no Chrome running', async function () {
+      let chrome;
+      await withBrowser((browser) => { chrome = browser.process(); }, () => (
+        assertNothingExtracted('https://www.aaai.org/leaves-for-endless', {
+          outcome: 'error',
+          error: 'The page did not finish within 15000 ms',
+          finalUrl: 'https://www.aaai.org/endless',
+        })
+      ));
+      assert.ok(chrome.exitCode !== null || chrome.signalCode !== null);
     });
   });
 
@@ -550,21 +592,22 @@ describe('Extraction outcomes', function () {
   });
 
   it('should keep the result of a page when the browser fails on the next one', async function () {
-    const launch = puppeteer.launch;
-    puppeteer.launch = async (options) => {
-      const browser = await launch.call(puppeteer, options);
+    const failOnSecondPage = (browser) => {
       const newPage = browser.newPage.bind(browser);
       browser.newPage = () => {
-        browser.newPage = async () => { throw new Error('Connection closed.'); };
+        failOnNewPage(browser);
         return newPage();
       };
-      return browser;
     };
-    try {
-      await assertNothingExtracted('https://paper-fixture.org/empty-refreshes-to-500', { outcome: 'not_available' });
-    } finally {
-      puppeteer.launch = launch;
-    }
+    await withBrowser(failOnSecondPage, () => (
+      assertNothingExtracted('https://paper-fixture.org/refreshes-to-found', { outcome: 'not_available' })
+    ));
+  });
+
+  it('should reject when the browser fails on the first page', async function () {
+    await withBrowser(failOnNewPage, () => (
+      assert.rejects(extractPage('https://paper-fixture.org/found'), /Connection closed/)
+    ));
   });
 
   it('should log a rewritten url once', async function () {
