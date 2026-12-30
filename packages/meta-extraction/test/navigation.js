@@ -1,71 +1,91 @@
 import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
+import { setImmediate } from 'node:timers/promises';
 import { trackDocument } from '../src/documentResponse.js';
 import { trackNavigation } from '../src/navigation.js';
 
+const url = 'https://paper-fixture.org/found';
 const mainFrame = {};
 const buildPage = (methods) => Object.assign(new EventEmitter(), {
   mainFrame: () => mainFrame,
-  getDefaultTimeout: () => 100,
+  getDefaultTimeout: () => 1000,
   ...methods,
 });
-const buildRequest = (id) => ({
-  id,
+const buildRequest = (redirectChain = []) => ({
   isNavigationRequest: () => true,
   frame: () => mainFrame,
-  response: () => null,
-  failure: () => null,
+  failure: () => ({ errorText: 'net::ERR_ABORTED' }),
+  redirectChain: () => redirectChain,
 });
 
 describe('trackNavigation', function () {
-  it('should not wait again for a page whose response is reported after its commit', async function () {
-    const session = new EventEmitter();
+  it('should wait for the last page even when page.goto() ends after that page is shown', async function () {
+    const waits = [];
     const page = buildPage({
       goto: async () => {
-        page.emit('request', buildRequest('paper'));
-        session.emit('Page.frameNavigated', { frame: { id: 'main', loaderId: 'paper' } });
-        page.emit('framenavigated', mainFrame);
+        page.emit('request', buildRequest());
+        page.emit('request', buildRequest());
+        waits[0].resolve();
       },
-      waitForNavigation: () => new Promise(() => {}),
+      waitForNavigation: () => {
+        waits.push(Promise.withResolvers());
+        return waits.at(-1).promise;
+      },
     });
+    let isDone = false;
+    const lastPage = trackNavigation(page)(url).then(() => { isDone = true; });
 
-    await trackNavigation(page, session)('https://paper-fixture.org/found');
+    await setImmediate();
+    assert.equal(isDone, false);
+    waits[1].resolve();
+    await lastPage;
   });
 
-  it('should keep waiting when the old page edits its url after the next one answered', async function () {
-    const session = new EventEmitter();
-    let waits = 0;
+  it('should go back to waiting for the page that stays when a redirected navigation is cancelled', async function () {
+    const waits = [];
     const page = buildPage({
-      goto: async () => page.emit('request', { ...buildRequest('next'), response: () => ({}) }),
-      waitForNavigation: async () => {
-        waits += 1;
-        if (waits === 1) page.emit('framenavigated', mainFrame);
-        else session.emit('Page.frameNavigated', { frame: { id: 'main', loaderId: 'next' } });
+      goto: async () => {
+        const firstHop = buildRequest();
+        const lastHop = buildRequest([firstHop]);
+        [buildRequest(), firstHop, lastHop].forEach((request) => page.emit('request', request));
+        waits[0].resolve();
+        page.emit('requestfailed', lastHop);
+      },
+      waitForNavigation: () => {
+        waits.push(Promise.withResolvers());
+        return waits.at(-1).promise;
       },
     });
 
-    await trackNavigation(page, session)('https://paper-fixture.org/found');
-    assert.equal(waits, 2);
+    await trackNavigation(page)(url);
   });
 });
 
 describe('trackDocument', function () {
-  it('should stop waiting for a body that Chrome never hands over', async function () {
-    const session = Object.assign(new EventEmitter(), {
-      send: async (method) => {
-        if (method === 'Network.getResponseBody') return new Promise(() => {});
-        return { frameTree: { frame: { id: 'main' } } };
-      },
-    });
-    const { readBody } = await trackDocument(buildPage(), session);
-    session.emit('Network.responseReceived', {
-      frameId: 'main',
-      loaderId: 'paper',
-      requestId: 'paper',
-      response: { status: 200, url: 'https://paper-fixture.org/found', headers: {} },
-    });
-    session.emit('Network.loadingFinished', { requestId: 'paper' });
+  [
+    { name: 'a document that never ends', isFinished: false },
+    { name: 'a body that Chrome never hands over', isFinished: true },
+  ].forEach(({ name, isFinished }) => {
+    it(`should stop waiting for ${name}`, async function () {
+      const session = Object.assign(new EventEmitter(), {
+        send: async (method) => {
+          if (method === 'Network.getResponseBody') return new Promise(() => {});
+          return { frameTree: { frame: { id: 'main' } } };
+        },
+      });
+      const { readBody } = await trackDocument(buildPage({
+        createCDPSession: async () => session,
+        getDefaultTimeout: () => 100,
+      }));
+      session.emit('Network.responseReceived', {
+        frameId: 'main',
+        loaderId: 'paper',
+        requestId: 'paper',
+        response: { status: 200, url, headers: {} },
+      });
+      if (isFinished) session.emit('Network.loadingFinished', { requestId: 'paper' });
 
-    await assert.rejects(readBody(), /did not finish within 100 ms/);
+      await assert.rejects(readBody(), /did not finish within 100 ms/);
+    });
   });
 });

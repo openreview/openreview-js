@@ -115,9 +115,8 @@ const visit = async (browser, url, skipTidy) => {
   page.setDefaultTimeout(timeout);
   await page.setJavaScriptEnabled(enableJavaScript);
   await page.setRequestInterception(true);
-  const session = await page.createCDPSession();
-  const trackedDocument = await trackDocument(page, session);
-  const goToLastPage = trackNavigation(page, session);
+  const trackedDocument = await trackDocument(page);
+  const goToLastPage = trackNavigation(page);
   let isLoaded = false;
   const holdPage = () => { isLoaded = true; };
   // A page that navigates away while it is read gives a mix of two pages, and Chrome follows a refresh even with JavaScript off.

@@ -144,6 +144,8 @@ setTimeout(() => { location.href = '/never'; }, 100);
 setTimeout(() => window.stop(), 4000);
 </script></body></html>`,
   },
+  'www.aaai.org/leaves-for-http': { body: leavingPage('http://paper-fixture.org/found') },
+  'paper-fixture.org/image-before-slow-end': { body: '<html><head><img src="/image">', restDelay: 1000, rest: `${abstractTag}</head></html>` },
   'www.aaai.org/keeps-leaving': { delay: 1500, body: leavingPage('/keeps-leaving') },
   'www.aaai.org/leaves-for-stopping-page': { body: leavingPage('/stopping-page') },
   'www.aaai.org/stopping-page': {
@@ -531,6 +533,12 @@ describe('Extraction outcomes', function () {
       assert.equal(outcome, 'error');
     });
 
+    it('should follow a script to an http address that Chrome upgrades to https', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-http');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://paper-fixture.org/found');
+    });
+
     it('should read a paper whose script gives up on leaving', async function () {
       const { abstract, finalUrl } = await extractPage('https://www.aaai.org/paper-that-stops-leaving');
       assert.equal(abstract, 'We study refreshes.');
@@ -583,6 +591,11 @@ describe('Extraction outcomes', function () {
 
   it('should read a paper with a frame that never answers', async function () {
     const { abstract } = await extractPage('https://www.aaai.org/paper-with-pending-frame');
+    assert.equal(abstract, 'We study refreshes.');
+  });
+
+  it('should read the whole html when a blocked image fails first', async function () {
+    const { abstract } = await extractPage('https://paper-fixture.org/image-before-slow-end');
     assert.equal(abstract, 'We study refreshes.');
   });
 
