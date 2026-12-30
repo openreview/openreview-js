@@ -86,6 +86,10 @@ describe('Paper lookups', function () {
         'paper-fixture.org/title': { body: page({ abstract: 'A paper on indexes.' }) },
         'doi.org/10.1000/own-title': redirectTo('https://paper-fixture.org/own-title'),
         'paper-fixture.org/own-title': { body: page({ abstract: 'A Paper on Pages', title: 'A paper on pages' }) },
+        'doi.org/10.1000/two-labels': redirectTo('https://paper-fixture.org/two-labels'),
+        'paper-fixture.org/two-labels': {
+          body: '<html><body><div class="abstract"><h2>Abstract</h2> <p>Abstract. We study labels.</p></div></body></html>',
+        },
         'doi.org/10.1000/site-title': redirectTo('https://paper-fixture.org/site-title'),
         'paper-fixture.org/site-title': {
           body: '<html><head><title>A Paper on Pages | Publisher</title><meta name="description" content="A Paper on Pages"></head></html>',
@@ -253,6 +257,11 @@ describe('Paper lookups', function () {
         assert.equal(abstract, null);
         assert.equal(outcome, 'not_available');
       });
+    });
+
+    it('should keep an abstract that the page labels twice', async function () {
+      const { abstract } = await extractPage('https://doi.org/10.1000/two-labels');
+      assert.match(abstract, /We study labels\.$/);
     });
 
     it('should keep the pdf next to a title, which the page gives as its abstract', async function () {
@@ -505,6 +514,9 @@ describe('Paper lookups', function () {
       'Abstract 3D printing is studied.': '3D printing is studied.',
       'Abstract- We study labels.': 'We study labels.',
       'Abstract-We study labels.': 'We study labels.',
+      'Abstract Abstract. We study labels.': 'We study labels.',
+      'Abstract: Abstract Interpretation is a theory.': 'Abstract Interpretation is a theory.',
+      '[Abstract. We study labels.]': '[Abstract. We study labels.]',
       'AbstractWe study labels.': 'We study labels.',
       'Abstract-Interpretation-based analyzers are sound.': 'Abstract-Interpretation-based analyzers are sound.',
       'Abstractive summarization is studied.': 'Abstractive summarization is studied.',
