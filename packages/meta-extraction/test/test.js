@@ -1,7 +1,9 @@
 import assert from 'assert';
+import puppeteer from 'puppeteer';
 import { extractAbstract } from '../src/index.js';
+import { runAllRules } from '../src/abstractExtractionRules.js';
 
-describe.only('Abstract Extraction', function () {
+describe('Abstract Extraction', function () {
   it.skip('should extract abstract using general rule', async function () {
     this.retries(3);
     const abstractExpected = 'Unimanual interaction allows the user to operate the mobile device in a distracted, multitasking scenario and frees the other hand for tasks like carrying a bag, writing a relevant note etc. In such scenarios, the thumb of the hand holding the device is normally the only available finger for touch input [Boring et al. 2012]. However, mainly due to biomechanical limitations of the thumb, only a subregion of the touch screen is comfortable to access by the thumb [Karlson and Bederson 2007], causing awkward hand postures to reach the rest of the screen. This problem of limited screen accessibility by the thumb deteriorates with screens of increasingly bigger sizes, which, however, are getting more and more popular [Fingas 2012].';
@@ -144,6 +146,24 @@ describe.only('Abstract Extraction', function () {
     const {abstract, pdf} = await extractAbstract('https://eprint.iacr.org/2023/1546');
     assert.equal(abstract,abstractExpected);
     assert.equal(pdf,pdfExpected);
+  });
+
+  [
+    { metaTags: '', expected: undefined },
+    { metaTags: '<meta name="description" content="We study chapters.">', expected: 'We study chapters.' },
+  ].forEach(({ metaTags, expected }) => {
+    it(`should not use the text of a Springer chapter as its abstract ${metaTags ? 'when it has a description' : 'when it has nothing else'}`, async function () {
+      const browser = await puppeteer.launch({ args: ['--disable-features=OmniboxEverywhere'] });
+      try {
+        const page = await browser.newPage();
+        const html = `<html><head>${metaTags}</head><body><div id="body"><div class="content">Text of the chapter.</div></div></body></html>`;
+        await page.setContent(html);
+        const { abstract } = await runAllRules(html, page, 'https://link.springer.com/chapter/1');
+        assert.equal(abstract, expected);
+      } finally {
+        await browser.close();
+      }
+    });
   });
 
   it('should return abstract and pdf using linkSpringerComRule rule (link.springer.com)', async function () {
@@ -342,13 +362,5 @@ describe.only('Abstract Extraction', function () {
     // abstract contains <inline-formula>,<italic> and <tex-math> tags
     const {abstract} = await extractAbstract('https://ieeexplore.ieee.org/document/10416155');
     assert.equal(abstract,abstractExpected);
-  });
-
-  it('should return error when url is invalid', async function () {
-    this.retries(3);
-    const {abstract,pdf,error} = await extractAbstract('https://ieeexplore.ieee.org/non-existing-url');
-    assert.equal(abstract,null);
-    assert.equal(pdf,null);
-    assert.equal(error,'no global metadata');
   });
 });

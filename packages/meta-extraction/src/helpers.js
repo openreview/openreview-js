@@ -44,7 +44,7 @@ const urlWriteRegexMap = [
   },
 ];
 
-const initRequestInterception = (page, enableJavaScript, isRewritable) => {
+const initRequestInterception = (page, enableJavaScript, isRewritable, isPageHeld) => {
   if (!page.browser().process()?.pid) return;
   page.on('request', async (interceptedRequest) => {
     if (interceptedRequest.isInterceptResolutionHandled()) return;
@@ -55,6 +55,12 @@ const initRequestInterception = (page, enableJavaScript, isRewritable) => {
       : ['document'];
     if (!allowedResources.includes(resType)) {
       interceptedRequest.abort('aborted' /* = ErrorCode*/);
+      return;
+    }
+
+    // Unlike 'blockedbyclient', 'aborted' leaves the current document in place.
+    if (isPageHeld() && interceptedRequest.isNavigationRequest() && interceptedRequest.frame() === page.mainFrame()) {
+      interceptedRequest.abort('aborted');
       return;
     }
 
@@ -81,7 +87,31 @@ const rewriteUrl = (srcUrl) => {
   return `http://export.arxiv.org/api/query?id_list=${arxivId}`;
 };
 
+const withinTimeout = async (promise, timeout) => {
+  let timer;
+  const expiry = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`The page did not finish within ${timeout} ms`)), timeout);
+  });
+  try {
+    return await Promise.race([promise, expiry]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// Chrome sometimes never exits after a navigation that became a download.
+const closeBrowser = async (browser, timeout = 5000) => {
+  const killTimer = setTimeout(() => browser.process()?.kill('SIGKILL'), timeout);
+  try {
+    await browser.close();
+  } finally {
+    clearTimeout(killTimer);
+  }
+};
+
 export {
+  closeBrowser,
+  withinTimeout,
   shouldEnableJavaScript,
   shouldEnableMultiRedirect,
   htmlTidyOptions,

@@ -2024,12 +2024,39 @@ describe('OpenReview Client', function () {
           assert.equal(error.name, 'ExtractAbstractError');
           assert.match(error.message, /Error: Page not found/);
           assert.equal(error.status, 404);
+          assert.equal('retryAfter' in error, false);
+          assert.equal('retryAfter' in error.toJson(), false);
           return true;
         }
       );
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  [['7', 7], ['0', 0], ['Tue, 29 Dec 2026 12:00:00 GMT', undefined]].forEach(([header, retryAfter]) => {
+    it(`should expose ${retryAfter} as the wait when the abstract extraction gives Retry-After ${header}`, async function () {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async () => Response.json(
+        { name: 'RateLimitError', message: 'try again later', status: 503, outcome: 'rate_limited' },
+        { status: 503, headers: { 'Retry-After': header } }
+      );
+
+      try {
+        await assert.rejects(
+          () => Tools.extractAbstract('https://arxiv.org/abs/2012.09491'),
+          (error) => {
+            assert.equal(error.name, 'ExtractAbstractError');
+            assert.equal(error.status, 503);
+            assert.equal(error.retryAfter, retryAfter);
+            assert.equal(error.toJson().retryAfter, retryAfter);
+            return true;
+          }
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 
 }
