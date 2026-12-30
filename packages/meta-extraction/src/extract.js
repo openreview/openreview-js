@@ -4,6 +4,7 @@ import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
 import { tidy as htmlTidy } from 'htmltidy2';
 import { runAllRules } from './abstractExtractionRules.js';
+import { isAbstract } from './abstractText.js';
 import { trackDocument } from './documentResponse.js';
 import { buildFinding, lookUpPaper } from './lookup.js';
 import { trackNavigation } from './navigation.js';
@@ -168,11 +169,16 @@ const scrape = async (url, { skipTidy, launchOptions }) => {
   }
 };
 
+const dropFalseAbstract = (scraped, titles) => {
+  if (!scraped.abstract || isAbstract(scraped.abstract, titles)) return scraped;
+  return { ...scraped, abstract: null, outcome: scraped.pdf ? scraped.outcome : OUTCOMES.notAvailable };
+};
+
 const scrapeMissing = async (url, options, found) => {
   try {
-    return await scrape(url, options);
+    return dropFalseAbstract(await scrape(url, options), found.titles);
   } catch (error) {
-    if (!Object.values(found).some(Boolean)) throw error;
+    if (!found.abstract && !found.pdf && !found.openCopy && !found.rateLimit) throw error;
     console.log(`Could not open ${url}: ${getErrorMessage(error)}`);
     return buildResult();
   }

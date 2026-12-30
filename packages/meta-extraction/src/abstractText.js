@@ -25,15 +25,18 @@ const stripLabel = (text) => {
 
 const normalizeWhitespace = (text) => text.replace(/\s+/g, ' ').trim();
 
-const toComparable = (text) => normalizeWhitespace(text).replace(/\.$/, '').toLowerCase();
+const toComparable = (text) => normalizeWhitespace(text).toLowerCase().replace(/^abstract\W+|\.$/g, '');
 
-/** Returns the abstract a provider sent as plain text, or null when it is a placeholder or the title. */
-const cleanProviderAbstract = (text, title) => {
-  const trimmedText = text?.trim() ?? '';
-  if (PLACEHOLDER.test(trimmedText)) return null;
-  const abstract = normalizeWhitespace(stripLabel(trimmedText));
-  if (!abstract || PLACEHOLDER.test(abstract)) return null;
-  return title && toComparable(abstract) === toComparable(title) ? null : abstract;
+/** Tells whether text can be an abstract, which a placeholder and any of the paper's titles cannot. */
+const isAbstract = (text, titles) => {
+  if (!text || PLACEHOLDER.test(text)) return false;
+  return !titles.some((title) => typeof title === 'string' && toComparable(title) === toComparable(text));
 };
 
-export { cleanProviderAbstract };
+/** Returns the abstract a provider sent as plain text, or null when it is not one. */
+const cleanProviderAbstract = (text, title) => {
+  const abstract = normalizeWhitespace(stripLabel(text?.trim() ?? ''));
+  return isAbstract(abstract, [title]) ? abstract : null;
+};
+
+export { cleanProviderAbstract, isAbstract };
