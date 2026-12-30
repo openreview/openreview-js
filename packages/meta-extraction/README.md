@@ -26,4 +26,4 @@ Set `OPENALEX_API_KEY` to call OpenAlex with a key. Without it, OpenAlex is call
 | `source` | What supplied the abstract, or the pdf when there is no abstract: `openalex`, `arxiv` or `scrape`. For `rate_limited`, what was limiting requests |
 | `retryAfter` | Seconds to wait, when what limited the requests gives them, or `null` |
 | `error` | The message when `outcome` is `error`, or `null` |
-| `finalUrl` | The url of the last page that was read, or `null` when no page was opened |
+| `finalUrl` | The url of the page that was scraped, or `null` when no page was opened or none answered |
