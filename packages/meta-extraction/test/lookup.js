@@ -86,6 +86,14 @@ describe('Paper lookups', function () {
         'paper-fixture.org/title': { body: page({ abstract: 'A paper on indexes.' }) },
         'doi.org/10.1000/own-title': redirectTo('https://paper-fixture.org/own-title'),
         'paper-fixture.org/own-title': { body: page({ abstract: 'A Paper on Pages', title: 'A paper on pages' }) },
+        'doi.org/10.1000/site-title': redirectTo('https://paper-fixture.org/site-title'),
+        'paper-fixture.org/site-title': {
+          body: '<html><head><title>A Paper on Pages | Publisher</title><meta name="description" content="A Paper on Pages"></head></html>',
+        },
+        'doi.org/10.1000/og-title': redirectTo('https://paper-fixture.org/og-title'),
+        'paper-fixture.org/og-title': {
+          body: '<html><head><title>Publisher</title><meta name="og:title" content="A Paper on Pages"><meta name="description" content="A Paper on Pages"></head></html>',
+        },
         'doi.org/10.1000/quoted-title': redirectTo('https://paper-fixture.org/quoted-title'),
         'paper-fixture.org/quoted-title': { body: page({ abstract: '“Why Trust You?”: Explaining Classifiers' }) },
         'doi.org/10.1000/clipped-title': redirectTo('https://paper-fixture.org/clipped-title'),
@@ -239,10 +247,12 @@ describe('Paper lookups', function () {
       });
     });
 
-    it('should recognize the own title of a page OpenAlex does not know, which the page gives as its abstract', async function () {
-      const { abstract, outcome } = await extractPage('https://doi.org/10.1000/own-title');
-      assert.equal(abstract, null);
-      assert.equal(outcome, 'not_available');
+    ['own-title', 'site-title', 'og-title'].forEach((name) => {
+      it(`should recognize the ${name} of a page OpenAlex does not know, which the page gives as its abstract`, async function () {
+        const { abstract, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
+        assert.equal(abstract, null);
+        assert.equal(outcome, 'not_available');
+      });
     });
 
     it('should keep the pdf next to a title, which the page gives as its abstract', async function () {

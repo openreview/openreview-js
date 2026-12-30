@@ -927,6 +927,7 @@ const generalRule = {
 
 const gatherTitles = (page) => Promise.all([
   selectMetaEvidence(page, 'citation_title'),
+  selectMetaEvidence(page, 'og:title'),
   selectMetaEvidence(page, 'og:title', 'property'),
   selectMetaEvidence(page, 'DC.Title'),
   selectElemTextEvidence(page, 'title'),
