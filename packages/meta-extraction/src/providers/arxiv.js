@@ -2,6 +2,7 @@ import xml2js from 'xml2js';
 
 const arxiv = {
   name: 'arxiv',
+  knowsVersions: true,
   buildRequest: ({ arxivId }) => ({ url: `https://export.arxiv.org/api/query?id_list=${arxivId}` }),
   readBody: async (body) => {
     const { feed } = await xml2js.parseStringPromise(body);

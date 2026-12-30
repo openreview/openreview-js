@@ -251,6 +251,21 @@ describe('Paper lookups', function () {
       assert.equal(abstract, null);
     });
 
+    it('should read the pdf of a version from its page when the arXiv API is down', async function () {
+      useApis({ openAlex: () => openAlexWork(), arxiv: failures['answers 500'] });
+      const { abstract, pdf } = await extractPage('https://arxiv.org/abs/2012.00001v2');
+      assert.equal(abstract, 'We study indexes.');
+      assert.equal(pdf, 'https://arxiv.org/pdf/2012.00001v2');
+    });
+
+    it('should not link the pdf of a version that does not exist', async function () {
+      useApis({ openAlex: () => openAlexWork() });
+      const { abstract, pdf, outcome } = await extractPage('https://arxiv.org/abs/2012.00001v99');
+      assert.equal(abstract, 'We study indexes.');
+      assert.equal(pdf, null);
+      assert.equal(outcome, 'found');
+    });
+
     it('should not take the title in the description of an abs page for the abstract', async function () {
       const { abstract } = await extractPage('https://arxiv.org/abs/2012.00003');
       assert.equal(abstract, 'We study brevity.');
