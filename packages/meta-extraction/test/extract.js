@@ -455,10 +455,8 @@ describe('Extraction outcomes', function () {
     puppeteer.launch = async (options) => {
       const browser = await launch.call(puppeteer, options);
       const newPage = browser.newPage.bind(browser);
-      let pages = 0;
-      browser.newPage = async () => {
-        pages += 1;
-        if (pages > 1) throw new Error('Connection closed.');
+      browser.newPage = () => {
+        browser.newPage = async () => { throw new Error('Connection closed.'); };
         return newPage();
       };
       return browser;

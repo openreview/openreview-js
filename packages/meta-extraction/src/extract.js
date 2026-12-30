@@ -127,11 +127,7 @@ const visit = async (browser, url, skipTidy) => {
 
 const rewriteFully = (url) => {
   let currentUrl = url;
-  let rewrittenUrl = rewriteUrl(currentUrl);
-  while (rewrittenUrl) {
-    currentUrl = rewrittenUrl;
-    rewrittenUrl = rewriteUrl(currentUrl);
-  }
+  for (let nextUrl = rewriteUrl(url); nextUrl; nextUrl = rewriteUrl(nextUrl)) currentUrl = nextUrl;
   return currentUrl;
 };
 
