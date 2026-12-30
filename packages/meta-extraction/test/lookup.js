@@ -92,6 +92,14 @@ describe('Paper lookups', function () {
         'paper-fixture.org/clipped-title': { body: page({ abstract: 'Extracting Keywords from Text' }) },
         'doi.org/10.1000/marked-up-title': redirectTo('https://paper-fixture.org/marked-up-title'),
         'paper-fixture.org/marked-up-title': { body: page({ abstract: 'Fast k-means &amp; friends' }) },
+        'doi.org/10.1000/placeholder-with-keywords': redirectTo('https://paper-fixture.org/placeholder-with-keywords'),
+        'paper-fixture.org/placeholder-with-keywords': {
+          body: '<html><body><div class="abstract"><h2>Abstract</h2><p>No abstract available.</p><p>Keywords: indexes</p></div></body></html>',
+        },
+        'doi.org/10.1000/title-with-references': redirectTo('https://paper-fixture.org/title-with-references'),
+        'paper-fixture.org/title-with-references': { body: page({ abstract: 'A Paper on Indexes References 1. Paper' }) },
+        'doi.org/10.1000/placeholder-in-markup': redirectTo('https://paper-fixture.org/placeholder-in-markup'),
+        'paper-fixture.org/placeholder-in-markup': { body: page({ abstract: '&lt;p&gt;No abstract available.&lt;/p&gt;' }) },
         'doi.org/10.1000/title-and-pdf': redirectTo('https://paper-fixture.org/title-and-pdf'),
         'paper-fixture.org/title-and-pdf': { body: page({ abstract: 'A Paper on Indexes', pdf: 'https://paper-fixture.org/title.pdf' }) },
         'doi.org/10.1000/placeholder': redirectTo('https://paper-fixture.org/placeholder'),
@@ -203,7 +211,7 @@ describe('Paper lookups', function () {
       });
     });
 
-    ['title', 'placeholder'].forEach((name) => {
+    ['title', 'title-with-references', 'placeholder', 'placeholder-with-keywords', 'placeholder-in-markup'].forEach((name) => {
       it(`should return not_available for a ${name}, which the page gives as its abstract`, async function () {
         useApis({ openAlex: () => openAlexWork({ index: null }) });
         assert.deepEqual(await extractPage(`https://doi.org/10.1000/${name}`), {
@@ -524,6 +532,7 @@ describe('Paper lookups', function () {
       'No abstracts available',
       'No Abstract Found',
       'This article has no abstract.',
+      '&lt;p&gt;No abstract available&lt;/p&gt;',
       '-',
       '.',
       ' ',

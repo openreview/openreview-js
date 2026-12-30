@@ -932,6 +932,14 @@ const gatherTitles = (page) => Promise.all([
   selectElemTextEvidence(page, 'title'),
 ]);
 
+const buildAbstract = async (text, page, knownTitles) => {
+  const cleanText = await cleanAbstract(text, page);
+  if (!cleanText || !knownTitles) return cleanText;
+  const titles = [...knownTitles, ...await gatherTitles(page)];
+  // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
+  return [text, cleanText].every((version) => isAbstract(version, titles)) ? cleanText : null;
+};
+
 /** Rejects a placeholder or a title as the abstract only when `knownTitles` is given, even if it is empty. */
 const runAllRules = async (html, page, url, knownTitles) => {
   // run through all rules if should apply
@@ -961,23 +969,15 @@ const runAllRules = async (html, page, url, knownTitles) => {
   const applicableRules = rules.filter((rule) => rule.shouldApplyRule(url));
 
   for (const rule of applicableRules) {
-    const { abstract: foundAbstract, pdf, error } = await rule.executeRule(html, page);
+    const { abstract: text, pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
       return {error};
     }
 
-    const isFalseAbstract = foundAbstract && knownTitles
-      && !isAbstract(foundAbstract, [...knownTitles, ...await gatherTitles(page)]);
-    const abstract = isFalseAbstract ? null : foundAbstract;
-
-    if (abstract || pdf) {
-      return {
-        abstract: await cleanAbstract(abstract,page),
-        pdf: cleanPdf(pdf, page)
-      };
-    }
+    const abstract = await buildAbstract(text, page, knownTitles);
+    if (abstract || pdf) return { abstract, pdf: cleanPdf(pdf, page) };
   }
 
   return {};

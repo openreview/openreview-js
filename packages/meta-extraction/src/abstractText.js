@@ -28,16 +28,17 @@ const normalizeWhitespace = (text) => text.replace(/\s+/g, ' ').trim();
 
 const toPlainAbstract = (text) => normalizeWhitespace(stripLabel(text?.trim() ?? ''));
 
+const MARKUP = /<[^>]*>|&#?\w+;/g;
+
 const toComparable = (text) => text
-  .replace(/<[^>]*>|&#?\w+;/g, '')
+  .replace(MARKUP, '')
   .toLowerCase()
   .replace(/[^\p{L}\p{N}]/gu, '')
   .replace(/^abstract/, '');
 
 /** Tells whether text can be an abstract, which a placeholder and any of the paper's titles cannot. */
 const isAbstract = (text, titles) => {
-  const abstract = toPlainAbstract(text);
-  if (PLACEHOLDER.test(abstract)) return false;
+  if (PLACEHOLDER.test(toPlainAbstract(text?.replace(MARKUP, ' ')))) return false;
   return !titles.some((title) => typeof title === 'string' && toComparable(title) === toComparable(text));
 };
 
