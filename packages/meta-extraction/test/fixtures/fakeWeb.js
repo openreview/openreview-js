@@ -26,13 +26,15 @@ const startFakeWeb = async (pages) => {
       body = '',
       neverAnswers = false,
       neverEnds = false,
+      rest = '',
+      restDelay = 0,
       delay = 0,
     } = typeof page === 'function' ? page(req) : page;
     if (neverAnswers) return;
     setTimeout(() => {
       res.writeHead(status, { 'content-type': 'text/html', ...headers });
-      if (neverEnds) res.write(body);
-      else res.end(body);
+      res.write(body);
+      if (!neverEnds) setTimeout(() => res.end(rest), restDelay);
     }, delay);
   };
 

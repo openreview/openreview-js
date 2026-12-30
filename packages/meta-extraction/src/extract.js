@@ -46,11 +46,10 @@ const buildRefusal = ({ status, url, retryAfter }) => {
 };
 
 const readPage = async (page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
-  const { catchUp, waitForLoad, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
+  const { catchUp, waitForLoad, waitForLastPage, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
     await page.goto(url, { waitUntil: enableJavaScript ? 'load' : 'domcontentloaded' });
-    // Unlike the networkidle0 of page.goto(), this also waits for the pages a script moves on to.
-    if (enableJavaScript) await page.waitForNetworkIdle();
+    if (enableJavaScript) await waitForLastPage();
     holdPage();
     // Puppeteer listens on its own session, which can hear of a response first.
     await catchUp();
