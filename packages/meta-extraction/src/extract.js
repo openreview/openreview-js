@@ -5,6 +5,7 @@ import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
 import { tidy as htmlTidy } from 'htmltidy2';
 import { runAllRules } from './abstractExtractionRules.js';
 import { trackDocument } from './documentResponse.js';
+import { trackNavigation } from './navigation.js';
 import { OUTCOMES, classifyRefusal, getErrorMessage, parseRetryAfter } from './outcomes.js';
 import {
   closeBrowser,
@@ -45,11 +46,11 @@ const buildRefusal = ({ status, url, retryAfter }) => {
   });
 };
 
-const readPage = async (page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
-  const { catchUp, waitForLoad, waitForLastPage, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
+const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
+  const { catchUp, waitForLoad, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
-    if (enableJavaScript) await waitForLastPage();
+    if (enableJavaScript) await goToLastPage(url);
+    else await page.goto(url, { waitUntil: 'domcontentloaded' });
     holdPage();
     // Puppeteer listens on its own session, which can hear of a response first.
     await catchUp();
@@ -115,13 +116,14 @@ const visit = async (browser, url, skipTidy) => {
   await page.setJavaScriptEnabled(enableJavaScript);
   await page.setRequestInterception(true);
   const trackedDocument = await trackDocument(page);
+  const goToLastPage = trackNavigation(page);
   let isLoaded = false;
   const holdPage = () => { isLoaded = true; };
   // A page that navigates away while it is read gives a mix of two pages, and Chrome follows a refresh even with JavaScript off.
   const isPageHeld = () => isLoaded || (!enableJavaScript && trackedDocument.getDocumentResponse() !== null);
   initRequestInterception(page, enableJavaScript, isRewritable, isPageHeld);
 
-  return readPage(page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy });
+  return readPage(page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy });
 };
 
 const rewriteFully = (url) => {
