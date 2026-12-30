@@ -19,7 +19,8 @@ const isFollowable = (url, delay) => delay <= MAX_REFRESH_DELAY_SECONDS
  * response the page got for its own document, even when page.goto() rejects, and `getRefreshUrl`
  * the web address that document refreshes to within a few seconds. Both give null when there is none.
  * `catchUp` waits for the events Chrome has already sent, and `waitForLoad` for the load event, which
- * comes before Chrome reports a refresh. `readBody` rejects when the document does not end in time.
+ * comes before Chrome reports a refresh. `waitForLastPage` waits until the page a script ends on has
+ * loaded and its network is quiet. It and `readBody` reject when that takes longer than the page timeout.
  *
  * The response of page.goto() can belong to a page a script has since left, or, with request interception
  * on, carry the status and headers of a redirect that Chrome upgraded from http to https.
@@ -36,6 +37,7 @@ const trackDocument = async (page) => {
   session.on('Network.responseReceived', ({ frameId, loaderId, requestId, response }) => {
     if (frameId !== mainFrameId || requestId !== loaderId) return;
     refreshUrl = null;
+    load.resolve();
     load = Promise.withResolvers();
     body = Promise.withResolvers();
     documentResponse = {
@@ -50,6 +52,10 @@ const trackDocument = async (page) => {
       if (requestId === documentResponse?.requestId) body.resolve(requestId);
     });
   });
+  // Chrome fires no load event for a download or a 204.
+  session.on('Network.loadingFailed', ({ requestId }) => {
+    if (requestId === documentResponse?.requestId) load.resolve();
+  });
   session.on('Page.frameScheduledNavigation', ({ frameId, reason, delay, url }) => {
     if (frameId !== mainFrameId || !REFRESH_REASONS.includes(reason)) return;
     refreshUrl = isFollowable(url, delay) ? url : null;
@@ -59,19 +65,42 @@ const trackDocument = async (page) => {
 
   const catchUp = () => session.send('Page.getFrameTree');
 
+  const withinTimeout = async (promise) => {
+    const timeout = page.getDefaultTimeout();
+    const controller = new AbortController();
+    const expiry = setTimeout(timeout, null, { ref: false, signal: controller.signal })
+      .then(() => { throw new Error(`The page did not finish within ${timeout} ms`); });
+    try {
+      return await Promise.race([promise, expiry]);
+    } finally {
+      controller.abort();
+    }
+  };
+
+  const settle = async () => {
+    let settledResponse;
+    do {
+      settledResponse = documentResponse;
+      await load.promise;
+      await page.waitForNetworkIdle();
+      await catchUp();
+    } while (settledResponse !== documentResponse);
+  };
+
+  const readBody = async () => {
+    const requestId = await body.promise;
+    const { body: content, base64Encoded } = await session.send('Network.getResponseBody', { requestId });
+    return base64Encoded ? Buffer.from(content, 'base64').toString() : content;
+  };
+
   return {
     catchUp,
     waitForLoad: async () => {
       await Promise.race([load.promise, setTimeout(MAX_LOAD_WAIT, null, { ref: false })]);
       await catchUp();
     },
-    readBody: async () => {
-      const timeout = page.getDefaultTimeout();
-      const requestId = await Promise.race([body.promise, setTimeout(timeout, null, { ref: false })]);
-      if (!requestId) throw new Error(`The page did not finish within ${timeout} ms`);
-      const { body: content, base64Encoded } = await session.send('Network.getResponseBody', { requestId });
-      return base64Encoded ? Buffer.from(content, 'base64').toString() : content;
-    },
+    waitForLastPage: () => withinTimeout(settle()),
+    readBody: () => withinTimeout(readBody()),
     getDocumentResponse: () => documentResponse,
     getRefreshUrl: () => refreshUrl,
   };

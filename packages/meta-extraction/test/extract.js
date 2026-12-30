@@ -104,6 +104,12 @@ const pages = {
   'www.aaai.org/leaves-for-blocking-script': { body: leavingPage('/blocking-script') },
   'www.aaai.org/blocking-script': { delay: 1500, body: `<html><head><script src="/slow.js"></script>${abstractTag}</head></html>` },
   'www.aaai.org/slow.js': { delay: 1500, headers: { 'content-type': 'text/javascript' } },
+  'www.aaai.org/leaves-for-slow-html': { body: leavingPage('/slow-html') },
+  'www.aaai.org/slow-html': { body: '<html><head>', restDelay: 1500, rest: `<script src="/slow.js"></script>${abstractTag}</head></html>` },
+  'www.aaai.org/leaves-for-slow-script': { body: leavingPage('/slow-script') },
+  'www.aaai.org/slow-script': { body: '<html><head>', restDelay: 1500, rest: '<script>location.href = "/slow-paper";</script></head></html>' },
+  'www.aaai.org/leaves-for-download': { body: leavingPage('/download') },
+  'www.aaai.org/download': { headers: { 'content-disposition': 'attachment' }, body: 'file' },
   'www.aaai.org/leaves-twice': { body: leavingPage('/leaves-again') },
   'www.aaai.org/leaves-again': { delay: 1500, body: leavingPage('/slow-paper') },
   'www.aaai.org/leaves-for-unreachable': { body: leavingPage('https://http-only-fixture.org/paper') },
@@ -427,6 +433,24 @@ describe('Extraction outcomes', function () {
     it('should wait for the whole paper when a script blocks it', async function () {
       const { abstract } = await extractPage('https://www.aaai.org/leaves-for-blocking-script');
       assert.equal(abstract, 'We study refreshes.');
+    });
+
+    it('should wait for a paper whose html arrives slowly', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-slow-html');
+      assert.equal(abstract, 'We study refreshes.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-html');
+    });
+
+    it('should follow a script at the end of html that arrives slowly', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-slow-script');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
+    it('should not wait for a download to load', async function () {
+      const { outcome, error } = await extractPage('https://www.aaai.org/leaves-for-download');
+      assert.equal(outcome, 'error');
+      assert.doesNotMatch(error, /did not finish/);
     });
 
     it('should read the last page when the script of the second one leaves too', async function () {
