@@ -183,7 +183,9 @@ const extractPaper = async (paper, url, options) => {
   const isComplete = found.abstract && found.pdf;
   const scraped = isComplete ? buildResult() : await scrapeMissing(paper.pageUrl ?? url, options, found);
   const abstract = found.abstract ?? buildFinding(scraped.abstract, scraped.source);
-  const pdf = found.pdf ?? buildFinding(scraped.pdf, scraped.source) ?? found.openCopy;
+  // The abs page of an arXiv version links the pdf of the latest one.
+  const scrapedPdf = scraped.pdf && (paper.pdfUrl ?? scraped.pdf);
+  const pdf = found.pdf ?? buildFinding(scrapedPdf, scraped.source) ?? found.openCopy;
   if (!abstract && !pdf) {
     if (!found.rateLimit) return scraped;
     return buildResult({ ...found.rateLimit, outcome: OUTCOMES.rateLimited, finalUrl: scraped.finalUrl });
