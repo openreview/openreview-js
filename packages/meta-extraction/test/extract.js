@@ -1,4 +1,5 @@
 import assert from 'assert';
+import puppeteer from 'puppeteer-extra';
 import { extract } from '../src/extract.js';
 import { startFakeWeb } from './fixtures/fakeWeb.js';
 
@@ -97,6 +98,17 @@ const pages = {
   'paper-fixture.org/refreshes-to-long-url': { body: refreshPage(`0;url=/found?${'a'.repeat(3000)}`) },
   'http-only-fixture.org/paper': { body: paperPage },
   'www.aaai.org/moves-away': { body: movingPage },
+  'www.aaai.org/leaves-for-redirect': { body: leavingPage('/slow-redirect') },
+  'www.aaai.org/slow-redirect': { ...redirectTo('/slow-paper'), delay: 1500 },
+  'www.aaai.org/slow-paper': { delay: 700, body: paperPage },
+  'www.aaai.org/leaves-for-blocking-script': { body: leavingPage('/blocking-script') },
+  'www.aaai.org/blocking-script': { delay: 1500, body: `<html><head><script src="/slow.js"></script>${abstractTag}</head></html>` },
+  'www.aaai.org/slow.js': { delay: 1500, headers: { 'content-type': 'text/javascript' } },
+  'www.aaai.org/leaves-twice': { body: leavingPage('/leaves-again') },
+  'www.aaai.org/leaves-again': { delay: 1500, body: leavingPage('/slow-paper') },
+  'www.aaai.org/leaves-for-unreachable': { body: leavingPage('https://http-only-fixture.org/paper') },
+  'www.aaai.org/leaves-for-endless': { body: leavingPage('/endless') },
+  'www.aaai.org/endless': { delay: 1500, neverEnds: true, body: paperPage },
   'www.aaai.org/429': { status: 429, body: '<meta name="description" content="Checking that you are not a bot.">' },
   'paper-fixture.org/429-with-date': {
     status: 429,
@@ -403,6 +415,71 @@ describe('Extraction outcomes', function () {
   it('should read a site that only answers over http', async function () {
     const { abstract } = await extractPage('http://http-only-fixture.org/paper');
     assert.equal(abstract, 'We study local fixtures.');
+  });
+
+  describe('when a script leaves after the page has loaded', function () {
+    it('should follow a slow redirect to the paper', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-redirect');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
+    it('should wait for the whole paper when a script blocks it', async function () {
+      const { abstract } = await extractPage('https://www.aaai.org/leaves-for-blocking-script');
+      assert.equal(abstract, 'We study refreshes.');
+    });
+
+    it('should read the last page when the script of the second one leaves too', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-twice');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
+    it('should return error when the paper cannot be reached', async function () {
+      const { outcome, error } = await extractPage('https://www.aaai.org/leaves-for-unreachable');
+      assert.equal(outcome, 'error');
+      assert.equal(error, 'No response from https://www.aaai.org/leaves-for-unreachable');
+    });
+
+    it('should return error for a paper that never ends', async function () {
+      await assertNothingExtracted('https://www.aaai.org/leaves-for-endless', {
+        outcome: 'error',
+        error: 'The page did not finish within 15000 ms',
+        finalUrl: 'https://www.aaai.org/endless',
+      });
+    });
+  });
+
+  it('should keep the result of a page when the browser fails on the next one', async function () {
+    const launch = puppeteer.launch;
+    puppeteer.launch = async (options) => {
+      const browser = await launch.call(puppeteer, options);
+      const newPage = browser.newPage.bind(browser);
+      let pages = 0;
+      browser.newPage = async () => {
+        pages += 1;
+        if (pages > 1) throw new Error('Connection closed.');
+        return newPage();
+      };
+      return browser;
+    };
+    try {
+      await assertNothingExtracted('https://paper-fixture.org/empty-refreshes-to-500', { outcome: 'not_available' });
+    } finally {
+      puppeteer.launch = launch;
+    }
+  });
+
+  it('should log a rewritten url once', async function () {
+    const consoleLog = console.log;
+    const lines = [];
+    console.log = (...args) => lines.push(args.join(' '));
+    try {
+      await extractPage(`https://arxiv.org/abs/${'https://arxiv.org/abs/'.repeat(5)}2012.00001`);
+    } finally {
+      console.log = consoleLog;
+    }
+    assert.equal(lines.filter((line) => line.startsWith('Rewriting')).length, 1);
   });
 
   it('should not let a script move the page away while it is read', async function () {
