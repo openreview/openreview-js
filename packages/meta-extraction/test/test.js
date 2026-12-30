@@ -153,7 +153,7 @@ describe('Abstract Extraction', function () {
     { metaTags: '<meta name="description" content="We study chapters.">', expected: 'We study chapters.' },
   ].forEach(({ metaTags, expected }) => {
     it(`should not use the text of a Springer chapter as its abstract ${metaTags ? 'when it has a description' : 'when it has nothing else'}`, async function () {
-      const browser = await puppeteer.launch();
+      const browser = await puppeteer.launch({ args: ['--disable-features=OmniboxEverywhere'] });
       try {
         const page = await browser.newPage();
         const html = `<html><head>${metaTags}</head><body><div id="body"><div class="content">Text of the chapter.</div></div></body></html>`;
