@@ -4,7 +4,7 @@ const shouldEnableMultiRedirect = (url) => [/doi.org/, /linkinghub.elsevier.com/
 
 const getTimeout = (url) => {
   const defaultTimeout = 15_000;
-  if ([/doi.org/, /spiedigitallibrary.org/, /iospress.com/,/export.arxiv.org/].some((regex) => regex.test(url))) return defaultTimeout*3;
+  if ([/doi.org/, /spiedigitallibrary.org/, /iospress.com/].some((regex) => regex.test(url))) return defaultTimeout*3;
   return defaultTimeout;
 };
 
@@ -33,22 +33,10 @@ const htmlTidyOptions = [
   'wrap: 0',
 ];
 
-const urlWriteRegexMap = [
-  {
-    regex: /\/arxiv.org\/abs/,
-    rewriteRegex: /arxiv.org\/abs\/(.*)$/,
-  },
-  {
-    regex: /\/doi.org\/.+\/arXiv/,
-    rewriteRegex: /arXiv.(.*)$/,
-  },
-];
-
-const initRequestInterception = (page, enableJavaScript, isRewritable, isPageHeld) => {
+const initRequestInterception = (page, enableJavaScript, isPageHeld) => {
   if (!page.browser().process()?.pid) return;
   page.on('request', async (interceptedRequest) => {
     if (interceptedRequest.isInterceptResolutionHandled()) return;
-    const url = interceptedRequest.url();
     const resType = interceptedRequest.resourceType();
     const allowedResources = enableJavaScript
       ? ['document', 'script']
@@ -64,27 +52,11 @@ const initRequestInterception = (page, enableJavaScript, isRewritable, isPageHel
       return;
     }
 
-    if (isRewritable) {
-      console.log(`Aborting rewritable url ${url}`);
-      interceptedRequest.abort('blockedbyclient');
-      return;
-    }
-
     await interceptedRequest.continue(
       interceptedRequest.continueRequestOverrides(),
       0
     );
   });
-};
-
-const rewriteUrl = (srcUrl) => {
-  const rewriteRegex = urlWriteRegexMap.find((p) => p.regex.test(srcUrl)
-  )?.rewriteRegex;
-  if (!rewriteRegex) return;
-  const matches = srcUrl.match(rewriteRegex);
-  if (matches === null || matches.length < 2) return;
-  const arxivId = matches[1];
-  return `http://export.arxiv.org/api/query?id_list=${arxivId}`;
 };
 
 const withinTimeout = async (promise, timeout) => {
@@ -115,8 +87,6 @@ export {
   shouldEnableJavaScript,
   shouldEnableMultiRedirect,
   htmlTidyOptions,
-  urlWriteRegexMap,
   initRequestInterception,
-  rewriteUrl,
   getTimeout
 };

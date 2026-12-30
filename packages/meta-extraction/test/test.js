@@ -2,8 +2,19 @@ import assert from 'assert';
 import puppeteer from 'puppeteer';
 import { extractAbstract } from '../src/index.js';
 import { runAllRules } from '../src/abstractExtractionRules.js';
+import { stubApis } from './fixtures/fakeApis.js';
 
 describe('Abstract Extraction', function () {
+  let apis;
+
+  before(function () {
+    apis = stubApis();
+  });
+
+  after(function () {
+    apis.restore();
+  });
+
   it.skip('should extract abstract using general rule', async function () {
     this.retries(3);
     const abstractExpected = 'Unimanual interaction allows the user to operate the mobile device in a distracted, multitasking scenario and frees the other hand for tasks like carrying a bag, writing a relevant note etc. In such scenarios, the thumb of the hand holding the device is normally the only available finger for touch input [Boring et al. 2012]. However, mainly due to biomechanical limitations of the thumb, only a subregion of the touch screen is comfortable to access by the thumb [Karlson and Bederson 2007], causing awkward hand postures to reach the rest of the screen. This problem of limited screen accessibility by the thumb deteriorates with screens of increasingly bigger sizes, which, however, are getting more and more popular [Fingas 2012].';

@@ -5,15 +5,15 @@ import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
 import { tidy as htmlTidy } from 'htmltidy2';
 import { runAllRules } from './abstractExtractionRules.js';
 import { trackDocument } from './documentResponse.js';
+import { buildFinding, lookUpPaper } from './lookup.js';
 import { trackNavigation } from './navigation.js';
 import { OUTCOMES, classifyRefusal, getErrorMessage, parseRetryAfter } from './outcomes.js';
+import { parsePaperLink } from './paperLink.js';
 import {
   closeBrowser,
   shouldEnableJavaScript,
   htmlTidyOptions,
-  urlWriteRegexMap,
   initRequestInterception,
-  rewriteUrl,
   shouldEnableMultiRedirect,
   getTimeout
 } from './helpers.js';
@@ -107,7 +107,6 @@ const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, en
 const visit = async (browser, url, skipTidy) => {
   console.log(`Extracting abstract from ${url}`);
   const enableJavaScript = shouldEnableJavaScript(url);
-  const isRewritable = urlWriteRegexMap.some((p) => p.regex.test(url));
   const timeout = getTimeout(url);
 
   const page = await browser.newPage();
@@ -121,15 +120,9 @@ const visit = async (browser, url, skipTidy) => {
   const holdPage = () => { isLoaded = true; };
   // A page that navigates away while it is read gives a mix of two pages, and Chrome follows a refresh even with JavaScript off.
   const isPageHeld = () => isLoaded || (!enableJavaScript && trackedDocument.getDocumentResponse() !== null);
-  initRequestInterception(page, enableJavaScript, isRewritable, isPageHeld);
+  initRequestInterception(page, enableJavaScript, isPageHeld);
 
   return readPage(page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy });
-};
-
-const rewriteFully = (url) => {
-  let currentUrl = url;
-  for (let nextUrl = rewriteUrl(url); nextUrl; nextUrl = rewriteUrl(nextUrl)) currentUrl = nextUrl;
-  return currentUrl;
 };
 
 const followHops = async (browser, url, skipTidy) => {
@@ -138,13 +131,6 @@ const followHops = async (browser, url, skipTidy) => {
   let result = null;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
-    const rewrittenUrl = rewriteFully(currentUrl);
-    if (rewrittenUrl !== currentUrl) {
-      console.log(`Rewriting ${currentUrl} to ${rewrittenUrl}`);
-      currentUrl = rewrittenUrl;
-      shouldSkipTidy = true;
-    }
-
     const { result: pageResult, nextUrl } = await visit(browser, currentUrl, shouldSkipTidy).catch((error) => {
       if (!result) throw error;
       return { result };
@@ -166,7 +152,7 @@ const followHops = async (browser, url, skipTidy) => {
   });
 };
 
-const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
+const scrape = async (url, { skipTidy, launchOptions }) => {
   const browser = await puppeteer.launch({
     headless: 'new',
     downloadBehavior: { policy: 'deny' },
@@ -176,12 +162,47 @@ const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
     args: ['--disable-features=HttpsFirstBalancedModeAutoEnable,OmniboxEverywhere', ...(launchOptions.args ?? [])],
   });
   try {
-    const extractionResult = await followHops(browser, url, skipTidy);
-    console.log('extractionResult: ', extractionResult);
-    return extractionResult;
+    return await followHops(browser, url, skipTidy);
   } finally {
     await closeBrowser(browser);
   }
+};
+
+const scrapeMissing = async (url, options, found) => {
+  try {
+    return await scrape(url, options);
+  } catch (error) {
+    if (!Object.values(found).some(Boolean)) throw error;
+    console.log(`Could not open ${url}: ${getErrorMessage(error)}`);
+    return buildResult({ outcome: OUTCOMES.error });
+  }
+};
+
+const extractPaper = async (paper, url, options) => {
+  const found = await lookUpPaper(paper);
+  const isComplete = found.abstract && found.pdf;
+  const scraped = isComplete ? buildResult() : await scrapeMissing(paper.pageUrl ?? url, options, found);
+  const abstract = found.abstract ?? buildFinding(scraped.abstract, scraped.source);
+  const pdf = found.pdf ?? buildFinding(scraped.pdf, scraped.source) ?? found.openCopy;
+  if (!abstract && !pdf) {
+    if (!found.rateLimit) return scraped;
+    return buildResult({ ...found.rateLimit, outcome: OUTCOMES.rateLimited, finalUrl: scraped.finalUrl });
+  }
+  return buildResult({
+    abstract: abstract?.value ?? null,
+    pdf: pdf?.value ?? null,
+    outcome: OUTCOMES.found,
+    source: (abstract ?? pdf).source,
+    finalUrl: scraped.finalUrl,
+  });
+};
+
+const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
+  const options = { skipTidy, launchOptions };
+  const paper = parsePaperLink(url);
+  const extractionResult = paper ? await extractPaper(paper, url, options) : await scrape(url, options);
+  console.log('extractionResult: ', extractionResult);
+  return extractionResult;
 };
 
 export {

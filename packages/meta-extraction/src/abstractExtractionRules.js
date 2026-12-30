@@ -2,7 +2,6 @@
 // import maxBy from 'lodash/maxBy';
 
 import _ from 'lodash';
-import xml2js from 'xml2js';
 
 const expandCaseVariations = (seed, sub) => {
   const variations = [...seed].reduce(
@@ -401,28 +400,14 @@ const ieeeXploreOrgRule = {
 };
 
 const arxivOrgRule = {
-  shouldApplyRule: (url) => /export.arxiv.org/.test(url),
-  executeRule: async(html) => {
+  shouldApplyRule: (url) => /\/\/(www\.|export\.)?arxiv\.org\/abs\//.test(url),
+  executeRule: async (html, page) => {
     console.log(' run arxiv rule');
-    const xmlObject = await xml2js.parseStringPromise(html);
-    const summary = _.get(xmlObject, 'feed.entry.0.summary')?.toString();
-    const title = _.get(xmlObject, 'feed.entry.0.title')?.toString();
-
-    const links = _.get(xmlObject, ['feed', 'entry', '0', 'link']);
-    const pdfLink = links?.find((p) => p?.$?.type === 'application/pdf')?.$?.href;
-
-    const allEvidence = [
-      { type: 'abstract', value: summary },
-      { type: 'abstract', value: title },
-      {type: 'pdf', value: pdfLink}
-    ];
+    const highwirePressTags = await gatherHighwirePressTags(page);
     return {
-      abstract:allEvidence.find(
-      (p) => p?.type === 'abstract' && p.value
-    )?.value,
-    pdf:allEvidence.find(
-      (p) => p?.type === 'pdf' && p.value
-    )?.value};
+      abstract: highwirePressTags.find((p) => p?.type === 'abstract' && p.value)?.value,
+      pdf: highwirePressTags.find((p) => p?.type === 'pdf' && p.value)?.value,
+    };
   },
 };
 
@@ -891,7 +876,8 @@ const jstageRule = {
 };
 
 const generalRule = {
-  shouldApplyRule: (url) => true,
+  // The description of an arXiv abs page is its title, which would pass for an abstract.
+  shouldApplyRule: (url) => !arxivOrgRule.shouldApplyRule(url),
   executeRule: async (html, page) => {
     console.log(' run general rule');
     const highwirePressTags = await gatherHighwirePressTags(page);
