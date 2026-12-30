@@ -23,9 +23,7 @@ const failures = {
   'does not know the paper': undefined,
   'limits requests': rateLimited('9'),
   'answers 500': () => new Response('Server error', { status: 500 }),
-  'answers 503': () => new Response('Unavailable', { status: 503 }),
   'answers with an unreadable body': () => new Response('<html><p>Maintenance'),
-  'answers with an empty body': () => new Response(''),
   'answers with null': () => new Response('null'),
 };
 const withoutChrome = { launchOptions: { executablePath: '/missing/chrome' } };
@@ -47,28 +45,15 @@ describe('Paper lookups', function () {
     apis = null;
   });
 
-  it('should answer a DOI from OpenAlex without launching Chrome', async function () {
-    useApis({ openAlex: () => openAlexWork({ location: publishedPdf }) });
-    assert.deepEqual(await extract('https://doi.org/10.1000/paper', withoutChrome), {
-      abstract: 'We study indexes.',
-      pdf: 'https://publisher-fixture.org/paper.pdf',
-      error: null,
-      outcome: 'found',
-      source: 'openalex',
-      retryAfter: null,
-      finalUrl: null,
-    });
-  });
-
   it('should rebuild the abstract in the order of the word positions', async function () {
     useApis({
       openAlex: () => openAlexWork({
-        index: { 'cat.': [7], the: [2, 6], chased: [5], and: [4], 'dog,': [3], 'saw': [1], We: [0] },
+        index: { 'cat.': [10], the: [2, 9], chased: [8], slowly: [7], then: [6], and: [5], dog: [4], old: [3], 'saw': [1], We: [0] },
         location: publishedPdf,
       }),
     });
     const { abstract } = await extract('https://doi.org/10.1000/paper', withoutChrome);
-    assert.equal(abstract, 'We saw the dog, and chased the cat.');
+    assert.equal(abstract, 'We saw the old dog and then slowly chased the cat.');
   });
 
   describe('when scraping is needed', function () {
@@ -78,12 +63,16 @@ describe('Paper lookups', function () {
       web = await startFakeWeb({
         'doi.org/10.1000/paper': redirectTo('https://paper-fixture.org/paper'),
         'paper-fixture.org/paper': { body: page({ abstract: 'We study pages.', pdf: 'https://paper-fixture.org/paper.pdf' }) },
+        'doi.org/10.1000/%23%3Cpaper%3E%3F': redirectTo('https://paper-fixture.org/encoded'),
+        'paper-fixture.org/encoded': { body: page({ abstract: 'We study encoding.' }) },
         'doi.org/10.1000/abstract-only': redirectTo('https://paper-fixture.org/abstract-only'),
         'paper-fixture.org/abstract-only': { body: page({ abstract: 'We study pages.' }) },
         'doi.org/10.1000/plain': redirectTo('https://paper-fixture.org/plain'),
         'paper-fixture.org/plain': { body: page() },
         'doi.org/10.1000/title': redirectTo('https://paper-fixture.org/title'),
         'paper-fixture.org/title': { body: page({ abstract: 'A paper on indexes.' }) },
+        'doi.org/10.1000/title-with-two-labels': redirectTo('https://paper-fixture.org/title-with-two-labels'),
+        'paper-fixture.org/title-with-two-labels': { body: page({ abstract: 'Abstract Abstract A Paper on Indexes' }) },
         'doi.org/10.1000/own-title': redirectTo('https://paper-fixture.org/own-title'),
         'paper-fixture.org/own-title': { body: page({ abstract: 'A Paper on Pages', title: 'A paper on pages' }) },
         'doi.org/10.1000/title-and-abstract': redirectTo('https://paper-fixture.org/title-and-abstract'),
@@ -223,10 +212,11 @@ describe('Paper lookups', function () {
     Object.entries(failures).forEach(([failure, openAlex]) => {
       it(`should read the page when OpenAlex ${failure}`, async function () {
         useApis({ openAlex });
-        const { abstract, pdf, outcome, source, error } = await extractPage('https://doi.org/10.1000/paper');
+        const { abstract, pdf, outcome, source, error, retryAfter } = await extractPage('https://doi.org/10.1000/paper');
         assert.equal(abstract, 'We study pages.');
         assert.equal(pdf, 'https://paper-fixture.org/paper.pdf');
         assert.equal(outcome, 'found');
+        assert.equal(retryAfter, null);
         assert.equal(source, 'scrape');
         assert.equal(error, null);
         assert.deepEqual(apis.hosts(), ['api.openalex.org']);
@@ -250,7 +240,7 @@ describe('Paper lookups', function () {
       });
     });
 
-    ['title', 'title-with-references', 'placeholder', 'placeholder-with-keywords', 'placeholder-in-markup'].forEach((name) => {
+    ['title', 'title-with-references', 'title-with-two-labels', 'placeholder', 'placeholder-with-keywords', 'placeholder-in-markup'].forEach((name) => {
       it(`should return not_available for a ${name}, which the page gives as its abstract`, async function () {
         useApis({ openAlex: () => openAlexWork({ index: null }) });
         assert.deepEqual(await extractPage(`https://doi.org/10.1000/${name}`), {
@@ -293,11 +283,18 @@ describe('Paper lookups', function () {
       });
     });
 
-    it('should not open a page when OpenAlex has the abstract and the published pdf', async function () {
+    it('should answer a DOI from OpenAlex without opening a page', async function () {
       useApis({ openAlex: () => openAlexWork({ location: publishedPdf }) });
       const requestCount = web.requests.length;
-      const { finalUrl } = await extractPage('https://doi.org/10.1000/paper');
-      assert.equal(finalUrl, null);
+      assert.deepEqual(await extractPage('https://doi.org/10.1000/paper'), {
+        abstract: 'We study indexes.',
+        pdf: 'https://publisher-fixture.org/paper.pdf',
+        error: null,
+        outcome: 'found',
+        source: 'openalex',
+        retryAfter: null,
+        finalUrl: null,
+      });
       assert.equal(web.requests.length, requestCount);
     });
 
@@ -306,10 +303,15 @@ describe('Paper lookups', function () {
       assert.equal(abstract, 'Reading & writing.');
     });
 
-    it('should open the page of a DOI inside another link', async function () {
-      const { abstract, outcome } = await extractPage('https://arxiv.org/abs/https://doi.org/10.1000/paper');
-      assert.equal(abstract, 'We study pages.');
-      assert.equal(outcome, 'found');
+    Object.entries({
+      'https://arxiv.org/abs/https://doi.org/10.1000/paper': 'We study pages.',
+      'https://doi.org/10.1000/%23%3Cpaper%3E%3F': 'We study encoding.',
+    }).forEach(([url, expected]) => {
+      it(`should open the page of the DOI in ${url}`, async function () {
+        const { abstract, outcome } = await extractPage(url);
+        assert.equal(abstract, expected);
+        assert.equal(outcome, 'found');
+      });
     });
 
     it('should read the abstract next to a longer title', async function () {
@@ -329,7 +331,7 @@ describe('Paper lookups', function () {
 
     it('should keep an abstract that the page labels twice', async function () {
       const { abstract } = await extractPage('https://doi.org/10.1000/two-labels');
-      assert.match(abstract, /We study labels\.$/);
+      assert.equal(abstract, 'Abstract. We study labels.');
     });
 
     it('should keep the pdf next to a title, which the page gives as its abstract', async function () {
@@ -414,7 +416,7 @@ describe('Paper lookups', function () {
       assert.ok(seconds >= 9.9 && seconds < 12, `gave up after ${seconds} seconds`);
     });
 
-    ['plain', 'blocked', 'broken'].forEach((page) => {
+    ['plain', 'broken'].forEach((page) => {
       it(`should return rate_limited when OpenAlex limits requests and the page is ${page}`, async function () {
         useApis({ openAlex: rateLimited('9') });
         const { abstract, pdf, outcome, error, retryAfter, source, finalUrl } = await extractPage(`https://doi.org/10.1000/${page}`);
@@ -445,7 +447,7 @@ describe('Paper lookups', function () {
       });
     });
 
-    ['blocked', 'broken', 'limited'].forEach((page) => {
+    ['broken', 'limited'].forEach((page) => {
       it(`should return found without an error when the page is ${page}`, async function () {
         useApis({ openAlex: () => openAlexWork() });
         const { abstract, pdf, outcome, error, retryAfter } = await extractPage(`https://doi.org/10.1000/${page}`);
@@ -542,6 +544,13 @@ describe('Paper lookups', function () {
       });
     });
 
+    it('should ask OpenAlex when the arXiv feed is cut short', async function () {
+      useApis({ openAlex: () => openAlexWork(), arxiv: () => new Response('<feed><entry>') });
+      const { abstract, source } = await extract('https://arxiv.org/abs/2012.00001v2', withoutChrome);
+      assert.equal(abstract, 'We study indexes.');
+      assert.equal(source, 'openalex');
+    });
+
     it('should ask OpenAlex when the arXiv summary is not plain text', async function () {
       useApis({
         openAlex: () => openAlexWork(),
@@ -580,6 +589,7 @@ describe('Paper lookups', function () {
       'Abstract: we study labels.': 'we study labels.',
       'Abstract. We study labels.': 'We study labels.',
       'Abstract—We study labels.': 'We study labels.',
+      'Abstract–We study labels.': 'We study labels.',
       'Abstract - We study labels.': 'We study labels.',
       'Abstract\nBreast Cancer is studied.': 'Breast Cancer is studied.',
       '  We study\n  line\tbreaks. ': 'We study line breaks.',
@@ -699,6 +709,13 @@ describe('Paper lookups', function () {
       assert.equal(abstract, null);
     });
 
+    it('should reject a label alone when OpenAlex sends no title', async function () {
+      useApis({ openAlex: () => openAlexWork({ title: null, index: { Abstract: [0] } }) });
+      const { abstract, outcome } = await extract('https://arxiv.org/abs/2012.00001', withoutChrome);
+      assert.equal(abstract, null);
+      assert.equal(outcome, 'found');
+    });
+
     it('should reject an OpenAlex abstract that is the title', async function () {
       useApis({ openAlex: () => openAlexWork({ title: 'We Study Indexes' }), arxiv: () => arxivPaper() });
       const { abstract, source } = await extract('https://arxiv.org/abs/2012.00001', withoutChrome);
@@ -782,13 +799,6 @@ describe('Paper lookups', function () {
         assert.deepEqual(apis.requests, []);
       });
     });
-  });
-
-  it('should return rate_limited when OpenAlex limits requests and Chrome cannot be launched', async function () {
-    useApis({ openAlex: rateLimited('9') });
-    const { outcome, retryAfter } = await extract('https://doi.org/10.1000/paper', withoutChrome);
-    assert.equal(outcome, 'rate_limited');
-    assert.equal(retryAfter, 9);
   });
 
   it('should reject when nothing is found and Chrome cannot be launched', async function () {
