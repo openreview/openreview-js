@@ -26,7 +26,8 @@ const isFollowable = (url, delay) => delay <= MAX_REFRESH_DELAY_SECONDS
  * The response of page.goto() can belong to a page a script has since left, or, with request interception
  * on, carry the status and headers of a redirect that Chrome upgraded from http to https.
  */
-const trackDocument = async (page, session) => {
+const trackDocument = async (page) => {
+  const session = await page.createCDPSession();
   const { frameTree } = await session.send('Page.getFrameTree');
   const mainFrameId = frameTree.frame.id;
   let documentResponse = null;
