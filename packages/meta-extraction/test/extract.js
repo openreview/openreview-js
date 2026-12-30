@@ -87,6 +87,9 @@ const pages = {
     body: `<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found"><table><tr><td>Full paper</td></tr></table>${longBody}`,
   },
   'arxiv.org/abs/2012.00001': { body: paperPage },
+  'archive-fixture.org/web/https://arxiv.org/abs/2012.00002': {
+    body: '<html><head><title>Paper</title></head><body><div class="abstract">We study archives.</div></body></html>',
+  },
   'ieeexplore.ieee.org/document/3/': { body: ieeePageWithAmpersand },
   'doi.org/10.1000/refreshes-after-images': {
     body: `<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found">${manyImages}`,
@@ -335,6 +338,11 @@ describe('Extraction outcomes', function () {
     assert.equal(abstract, 'Reading & writing.');
     const { outcome: tidyOutcome } = await extractPage(url);
     assert.equal(tidyOutcome, 'error');
+  });
+
+  it('should read a copy of an arXiv page on another site like any other page', async function () {
+    const { abstract } = await extractPage('https://archive-fixture.org/web/https://arxiv.org/abs/2012.00002');
+    assert.equal(abstract, 'We study archives.');
   });
 
   it('should return error for a 500', async function () {
