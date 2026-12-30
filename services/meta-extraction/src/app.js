@@ -75,7 +75,7 @@ const createApp = ({ extractAbstract, writeLog = writeJsonLine }) => {
       if (isWaitKnown) res.set('Retry-After', String(retryAfter));
       return respond(503, {
         name: 'RateLimitError',
-        message: 'The page is limiting requests, try again later',
+        message: 'Requests are being limited, try again later',
         status: 503,
         outcome,
         source,

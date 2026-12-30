@@ -79,7 +79,7 @@ describe('GET /metadata', () => {
       assert.equal(response.headers.get('retry-after'), String(retryAfter));
       assert.deepEqual(await response.json(), {
         name: 'RateLimitError',
-        message: 'The page is limiting requests, try again later',
+        message: 'Requests are being limited, try again later',
         status: 503,
         outcome: 'rate_limited',
         source: 'scrape',
