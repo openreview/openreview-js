@@ -15,18 +15,25 @@ const ABSTRACT_TERMS = [
 
 const LABELS = [
   /^abstract(?:\s*[:.|\u2013\u2014]\s*|\s+-+\s*|[^\S\n]*\n\s*)/i,
-  /^ABSTRACT(?:\s+|-+\s*(?=[\p{Lu}\p{N}]))/u,
+  /^ABSTRACT(?:\s+|-+\s*(?=[\p{Lu}\p{N}])|(?=\p{Lu}\p{Ll}))/u,
   new RegExp(`^Abstract(?:\\s+|-+\\s*)?(?!(?:${ABSTRACT_TERMS.join('|')})s?\\b)(?=["'\u201c\u2018([]*[\\p{Lu}\\p{N}])`, 'u'),
 ];
 
 const stripLabel = (text) => {
   const label = LABELS.find((regex) => regex.test(text));
-  return label ? stripLabel(text.replace(label, '')) : text;
+  return label ? text.replace(label, '') : text;
 };
 
 const normalizeWhitespace = (text) => text.replace(/\s+/g, ' ').trim();
 
-const toPlainAbstract = (text) => normalizeWhitespace(stripLabel(text?.trim() ?? ''));
+const toPlainAbstract = (text) => normalizeWhitespace(stripLabel(stripLabel(text?.trim() ?? '')));
+
+// A note without a period can still end with its line, as before a list of keywords.
+const endSentencesAtLines = (text) => text.split('\n')
+  .map((line) => line.trim())
+  .filter(Boolean)
+  .map((line, i) => (i > 0 && /^\p{Lu}/u.test(line) ? `. ${line}` : ` ${line}`))
+  .join('');
 
 const MARKUP = /<[^<>]*>|&#?\w+;/g;
 
@@ -38,7 +45,7 @@ const toComparable = (text) => text
 
 /** Tells whether text can be an abstract, which a placeholder and any part of the paper's titles cannot. */
 const isAbstract = (text, titles) => {
-  const abstract = toPlainAbstract(text?.replace(MARKUP, ' '));
+  const abstract = toPlainAbstract(endSentencesAtLines((text ?? '').replace(MARKUP, ' ')));
   if (!/[\p{L}\p{N}]/u.test(abstract) || PLACEHOLDER.test(abstract)) return false;
   return !titles.some((title) => typeof title === 'string' && toComparable(title).includes(toComparable(text)));
 };

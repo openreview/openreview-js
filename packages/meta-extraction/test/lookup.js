@@ -517,6 +517,7 @@ describe('Paper lookups', function () {
       'Abstract Abstract. We study labels.': 'We study labels.',
       'Abstract: Abstract Interpretation is a theory.': 'Abstract Interpretation is a theory.',
       '[Abstract. We study labels.]': '[Abstract. We study labels.]',
+      'ABSTRACTWe study labels.': 'We study labels.',
       'AbstractWe study labels.': 'We study labels.',
       'Abstract-Interpretation-based analyzers are sound.': 'Abstract-Interpretation-based analyzers are sound.',
       'Abstractive summarization is studied.': 'Abstractive summarization is studied.',
@@ -534,6 +535,7 @@ describe('Paper lookups', function () {
       'Abstract Syntax Trees represent programs.': 'Abstract Syntax Trees represent programs.',
       'We resolve References and Keywords in Related Material.': 'We resolve References and Keywords in Related Material.',
       'We study papers with no abstract available.': 'We study papers with no abstract available.',
+      'No abstract is available\nfor half of the papers.': 'No abstract is available for half of the papers.',
       '... We study ellipses.': '... We study ellipses.',
       'No abstract is available for half of the papers we study.': 'No abstract is available for half of the papers we study.',
     }).forEach(([summary, expected]) => {
@@ -555,6 +557,7 @@ describe('Paper lookups', function () {
       '[No abstract available]',
       'There is no abstract available.',
       'No abstract provided.',
+      'Abstract\n  No abstract available\n  Keywords\n  indexes',
       'Abstract unavailable',
       'Abstract: Not available',
       'Abstract Not Available',
