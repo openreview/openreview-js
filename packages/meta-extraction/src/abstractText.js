@@ -13,8 +13,8 @@ const ABSTRACT_TERMS = [
 ];
 
 const LABELS = [
-  /^abstract(?:\s*[:.|\u2013\u2014]\s*|\s+-\s*|[^\S\n]*\n\s*)/i,
-  /^(?:Abstract|ABSTRACT)-\s*(?=[\p{Lu}\p{N}])/u,
+  /^abstract(?:\s*[:.|\u2013\u2014]\s*|\s+-+\s*|[^\S\n]*\n\s*)/i,
+  /^(?:Abstract|ABSTRACT)-+\s*(?=[\p{Lu}\p{N}])/u,
   /^ABSTRACT\s+/,
   new RegExp(`^Abstract\\s+(?!(?:${ABSTRACT_TERMS.join('|')})s?\\b)(?=["'\u201c\u2018([]*[\\p{Lu}\\p{N}])`, 'u'),
 ];
