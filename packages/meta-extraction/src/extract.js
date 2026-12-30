@@ -48,7 +48,7 @@ const buildRefusal = ({ status, url, retryAfter }) => {
 const readPage = async (page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
   const { catchUp, waitForLoad, waitForLastPage, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
-    await page.goto(url, { waitUntil: enableJavaScript ? 'load' : 'domcontentloaded' });
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
     if (enableJavaScript) await waitForLastPage();
     holdPage();
     // Puppeteer listens on its own session, which can hear of a response first.
