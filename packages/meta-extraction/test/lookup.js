@@ -497,6 +497,14 @@ describe('Paper lookups', function () {
       'Abstract unavailable',
       'Abstract: Not available',
       'Abstract Not Available',
+      'An abstract is not available for this content so a preview has been provided. Please use the Get access link above.',
+      'The abstract is not available.',
+      'No abstract was provided.',
+      'No abstracts available',
+      'No Abstract Found',
+      'This article has no abstract.',
+      '-',
+      '.',
       ' ',
     ].forEach((placeholder) => {
       it(`should reject the placeholder ${JSON.stringify(placeholder)}`, async function () {
