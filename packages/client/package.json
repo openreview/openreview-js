@@ -33,12 +33,12 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.12.0",
+    "fast-xml-parser": "^5.12.2",
     "form-data-encoder": "^4.0.2",
     "formdata-node": "^6.0.3"
   },
   "devDependencies": {
-    "eslint": "^10.0.0",
+    "eslint": "^10.17.0",
     "mocha": "^12.0.3"
   },
   "gitHead": "e83fe20886ca81f61c67c1884941b8df937c24c3"
