@@ -46,16 +46,16 @@ const buildRefusal = ({ status, url, retryAfter }) => {
 };
 
 const readPage = async (page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
-  const { catchUp, waitForLoad, getDocumentResponse, getRefreshUrl } = trackedDocument;
+  const { catchUp, waitForLoad, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
-    const navigationResponse = await page.goto(url, {
-      waitUntil: enableJavaScript ? 'networkidle0' : 'domcontentloaded',
-    });
+    await page.goto(url, { waitUntil: enableJavaScript ? 'load' : 'domcontentloaded' });
+    // Unlike the networkidle0 of page.goto(), this also waits for the pages a script moves on to.
+    if (enableJavaScript) await page.waitForNetworkIdle();
     holdPage();
     // Puppeteer listens on its own session, which can hear of a response first.
     await catchUp();
     const documentResponse = getDocumentResponse();
-    if (!navigationResponse || !documentResponse) throw new Error(`No response from ${url}`);
+    if (!documentResponse || page.url().startsWith('chrome-error:')) throw new Error(`No response from ${url}`);
     console.log(`HTTP status code: ${documentResponse.status}`);
 
     const refusal = buildRefusal(documentResponse);
@@ -67,7 +67,7 @@ const readPage = async (page, url, { holdPage, trackedDocument, enableJavaScript
       return { nextUrl: getRefreshUrl() ?? finalUrl };
     }
 
-    const rawHtml = await navigationResponse.text();
+    const rawHtml = await readBody();
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
     const { abstract, pdf, error } = await runAllRules(html, page, finalUrl)
       .catch((ruleError) => ({ error: getErrorMessage(ruleError) }));
@@ -125,21 +125,33 @@ const visit = async (browser, url, skipTidy) => {
   return readPage(page, url, { holdPage, trackedDocument, enableJavaScript, skipTidy });
 };
 
+const rewriteFully = (url) => {
+  let currentUrl = url;
+  let rewrittenUrl = rewriteUrl(currentUrl);
+  while (rewrittenUrl) {
+    currentUrl = rewrittenUrl;
+    rewrittenUrl = rewriteUrl(currentUrl);
+  }
+  return currentUrl;
+};
+
 const followHops = async (browser, url, skipTidy) => {
   let currentUrl = url;
   let shouldSkipTidy = skipTidy;
   let result = null;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
-    let rewrittenUrl = rewriteUrl(currentUrl);
-    while (rewrittenUrl) {
+    const rewrittenUrl = rewriteFully(currentUrl);
+    if (rewrittenUrl !== currentUrl) {
       console.log(`Rewriting ${currentUrl} to ${rewrittenUrl}`);
       currentUrl = rewrittenUrl;
       shouldSkipTidy = true;
-      rewrittenUrl = rewriteUrl(currentUrl);
     }
 
-    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, shouldSkipTidy);
+    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, shouldSkipTidy).catch((error) => {
+      if (!result) throw error;
+      return { result };
+    });
     // A refresh to a download or a broken page says nothing about the page that sent us there.
     const isFailedRefresh = result && pageResult?.outcome === OUTCOMES.error;
     if (pageResult && !isFailedRefresh) result = pageResult;
