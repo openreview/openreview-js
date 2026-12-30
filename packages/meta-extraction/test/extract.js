@@ -40,6 +40,9 @@ const ieeePageWithAmpersand = `<!DOCTYPE html><html><head><title>Paper</title></
 <p>xplGlobal.document.metadata={"abstract":"Reading & writing.","pdfPath":"/iel7/3.pdf"}</p></body></html>`;
 const pageWithFrameAndScript = paperPage.replace('<p>Paper</p>', '<iframe src="/frame"></iframe><script src="/missing.js"></script>');
 
+const arxivPage = `<html><head><title>Paper</title><meta name="citation_abstract" content="We study brevity.">
+<meta name="description" content="Abstract page for arXiv paper 2012.00003: A Title Longer Than Its Abstract"></head></html>`;
+
 const pages = {
   'paper-fixture.org/found': { body: paperPage },
   'paper-fixture.org/pdf-only': { body: pdfOnlyPage },
@@ -87,6 +90,10 @@ const pages = {
     body: `<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found"><table><tr><td>Full paper</td></tr></table>${longBody}`,
   },
   'arxiv.org/abs/2012.00001': { body: paperPage },
+  'paper-fixture.org/refreshes-to-www.arxiv.org': { body: refreshPage('0;url=https://www.arxiv.org/abs/2012.00003') },
+  'paper-fixture.org/refreshes-to-export.arxiv.org': { body: refreshPage('0;url=https://export.arxiv.org/abs/2012.00003') },
+  'www.arxiv.org/abs/2012.00003': { body: arxivPage },
+  'export.arxiv.org/abs/2012.00003': { body: arxivPage },
   'archive-fixture.org/web/https://arxiv.org/abs/2012.00002': {
     body: '<html><head><title>Paper</title></head><body><div class="abstract">We study archives.</div></body></html>',
   },
@@ -392,6 +399,13 @@ describe('Extraction outcomes', function () {
       const { abstract, finalUrl } = await extractPage('https://paper-fixture.org/refreshes-to-arxiv');
       assert.equal(abstract, 'We study local fixtures.');
       assert.equal(finalUrl, 'https://arxiv.org/abs/2012.00001');
+    });
+
+    ['www.arxiv.org', 'export.arxiv.org'].forEach((host) => {
+      it(`should not take the title of a page on ${host} for the abstract`, async function () {
+        const { abstract } = await extractPage(`https://paper-fixture.org/refreshes-to-${host}`);
+        assert.equal(abstract, 'We study brevity.');
+      });
     });
 
     it('should keep the cookies of the first page', async function () {

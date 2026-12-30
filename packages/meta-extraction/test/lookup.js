@@ -112,6 +112,19 @@ describe('Paper lookups', function () {
         'paper-fixture.org/og-title': {
           body: '<html><head><title>Publisher</title><meta name="og:title" content="A Paper on Pages"><meta name="description" content="A Paper on Pages"></head></html>',
         },
+        'doi.org/10.1000/og-property-title': redirectTo('https://paper-fixture.org/og-property-title'),
+        'paper-fixture.org/og-property-title': {
+          body: '<html><head><title>Publisher</title><meta property="og:title" content="A Paper on Pages"><meta name="description" content="A Paper on Pages"></head></html>',
+        },
+        'doi.org/10.1000/dc-title': redirectTo('https://paper-fixture.org/dc-title'),
+        'paper-fixture.org/dc-title': {
+          body: '<html><head><title>Publisher</title><meta name="DC.Title" content="A Paper on Pages"><meta name="description" content="A Paper on Pages"></head></html>',
+        },
+        'doi.org/10.1000/untidy': redirectTo('https://ieeexplore.ieee.org/document/3/'),
+        'ieeexplore.ieee.org/document/3/': {
+          body: `<!DOCTYPE html><html><head><title>Paper</title></head><body>
+<p>xplGlobal.document.metadata={"abstract":"Reading & writing.","pdfPath":"/iel7/3.pdf"}</p></body></html>`,
+        },
         'doi.org/10.1000/quoted-title': redirectTo('https://paper-fixture.org/quoted-title'),
         'paper-fixture.org/quoted-title': { body: page({ abstract: '“Why Trust You?”: Explaining Classifiers' }) },
         'doi.org/10.1000/clipped-title': redirectTo('https://paper-fixture.org/clipped-title'),
@@ -265,12 +278,32 @@ describe('Paper lookups', function () {
       });
     });
 
-    ['own-title', 'site-title', 'og-title'].forEach((name) => {
+    ['own-title', 'site-title', 'og-title', 'og-property-title', 'dc-title'].forEach((name) => {
       it(`should recognize the ${name} of a page OpenAlex does not know, which the page gives as its abstract`, async function () {
         const { abstract, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
         assert.equal(abstract, null);
         assert.equal(outcome, 'not_available');
       });
+    });
+
+    Object.entries({ 'own-title': 'A Paper on Pages', placeholder: 'not available' }).forEach(([name, expected]) => {
+      it(`should still return the ${name} of a page that is not looked up`, async function () {
+        const { abstract } = await extractPage(`https://paper-fixture.org/${name}`);
+        assert.equal(abstract, expected);
+      });
+    });
+
+    it('should not open a page when OpenAlex has the abstract and the published pdf', async function () {
+      useApis({ openAlex: () => openAlexWork({ location: publishedPdf }) });
+      const requestCount = web.requests.length;
+      const { finalUrl } = await extractPage('https://doi.org/10.1000/paper');
+      assert.equal(finalUrl, null);
+      assert.equal(web.requests.length, requestCount);
+    });
+
+    it('should skip tidy when asked to for a link that is looked up', async function () {
+      const { abstract } = await extract('https://doi.org/10.1000/untidy', { skipTidy: true, launchOptions: web.launchOptions });
+      assert.equal(abstract, 'Reading & writing.');
     });
 
     it('should read the abstract next to a longer title', async function () {
@@ -351,6 +384,7 @@ describe('Paper lookups', function () {
       'OpenAlex for longer than arXiv': [rateLimited('9000'), rateLimited('3'), 'arxiv', 3],
       'arXiv for longer than OpenAlex': [rateLimited('3'), rateLimited('9000'), 'openalex', 3],
       'OpenAlex for an unknown time and arXiv': [rateLimited(), rateLimited('3'), 'arxiv', 3],
+      'OpenAlex for no time and arXiv': [rateLimited('0'), rateLimited('3'), 'openalex', 0],
       'OpenAlex and arXiv for an unknown time': [rateLimited('9'), rateLimited(), 'openalex', 9],
     }).forEach(([limited, [openAlex, arxiv, expectedSource, expectedWait]]) => {
       it(`should return the shortest known wait when nothing is found and requests are limited by ${limited}`, async function () {
@@ -364,18 +398,21 @@ describe('Paper lookups', function () {
     });
 
     it('should read the page when OpenAlex does not answer within 10 seconds', async function () {
-      useApis({ openAlex: neverAnswers });
+      let seconds;
       const startTime = performance.now();
+      useApis({
+        openAlex: (request) => neverAnswers(request).finally(() => { seconds = (performance.now() - startTime) / 1000; }),
+      });
       const { abstract } = await extractPage('https://doi.org/10.1000/paper');
-      const seconds = (performance.now() - startTime) / 1000;
       assert.equal(abstract, 'We study pages.');
-      assert.ok(seconds >= 9.9 && seconds < 20, `took ${seconds} seconds`);
+      assert.ok(seconds >= 9.9 && seconds < 12, `gave up after ${seconds} seconds`);
     });
 
     ['plain', 'blocked', 'broken'].forEach((page) => {
       it(`should return rate_limited when OpenAlex limits requests and the page is ${page}`, async function () {
         useApis({ openAlex: rateLimited('9') });
-        const { abstract, pdf, outcome, error, retryAfter, source } = await extractPage(`https://doi.org/10.1000/${page}`);
+        const { abstract, pdf, outcome, error, retryAfter, source, finalUrl } = await extractPage(`https://doi.org/10.1000/${page}`);
+        assert.equal(finalUrl, `https://paper-fixture.org/${page}`);
         assert.equal(abstract, null);
         assert.equal(pdf, null);
         assert.equal(outcome, 'rate_limited');
@@ -572,6 +609,10 @@ describe('Paper lookups', function () {
       'Abstract Machine learning is studied.': 'Machine learning is studied.',
       'Abstract Domain adaptation is studied.': 'Domain adaptation is studied.',
       'Abstract Interpretation is a theory.': 'Abstract Interpretation is a theory.',
+      'Abstract Artificial intelligence is studied.': 'Artificial intelligence is studied.',
+      ...Object.fromEntries([
+        'Algebra', 'Art', 'Data Types', 'Interpreters', 'Reasoning', 'Rewriting', 'State Machines', 'Visual Reasoning',
+      ].map((term) => [`Abstract ${term} and proofs are studied.`, `Abstract ${term} and proofs are studied.`])),
       'Abstract Argumentation frameworks are graphs.': 'Abstract Argumentation frameworks are graphs.',
       'Abstract Syntax Trees represent programs.': 'Abstract Syntax Trees represent programs.',
       'We resolve References and Keywords in Related Material.': 'We resolve References and Keywords in Related Material.',
@@ -632,6 +673,19 @@ describe('Paper lookups', function () {
         assert.equal(abstract, null);
         assert.equal(outcome, 'found');
       });
+    });
+
+    it('should keep an abstract that contains the title', async function () {
+      const { abstract } = await lookUpSummary('Feeds are a format.', 'Feeds');
+      assert.equal(abstract, 'Feeds are a format.');
+    });
+
+    it('should clean text with many unclosed tags quickly', async function () {
+      useApis({ openAlex: () => openAlexWork({ index: { ['<'.repeat(200_000)]: [0], We: [1], 'study.': [2] } }) });
+      const startTime = performance.now();
+      const { abstract } = await extract('https://arxiv.org/abs/2012.00001', withoutChrome);
+      assert.match(abstract, /We study\.$/);
+      assert.ok(performance.now() - startTime < 5000);
     });
 
     it('should reject a title that starts with the label', async function () {
@@ -733,6 +787,14 @@ describe('Paper lookups', function () {
 
   it('should reject when nothing is found and Chrome cannot be launched', async function () {
     await assert.rejects(extract('https://doi.org/10.1000/paper', withoutChrome), /Browser was not found/);
+  });
+
+  it('should return an open copy when Chrome cannot be launched', async function () {
+    const location = { version: 'submittedVersion', 'pdf_url': 'https://repository-fixture.org/copy.pdf' };
+    useApis({ openAlex: () => openAlexWork({ index: null, location }) });
+    const { pdf, outcome } = await extract('https://doi.org/10.1000/paper', withoutChrome);
+    assert.equal(pdf, 'https://repository-fixture.org/copy.pdf');
+    assert.equal(outcome, 'found');
   });
 
   it('should return found when Chrome cannot be launched to look for the pdf', async function () {
