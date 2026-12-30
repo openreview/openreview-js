@@ -2,6 +2,7 @@
 // import maxBy from 'lodash/maxBy';
 
 import _ from 'lodash';
+import { isAbstract } from './abstractText.js';
 
 const expandCaseVariations = (seed, sub) => {
   const variations = [...seed].reduce(
@@ -924,7 +925,15 @@ const generalRule = {
 
 //#endregion
 
-const runAllRules = async (html, page, url) => {
+const gatherTitles = (page) => Promise.all([
+  selectMetaEvidence(page, 'citation_title'),
+  selectMetaEvidence(page, 'og:title', 'property'),
+  selectMetaEvidence(page, 'DC.Title'),
+  selectElemTextEvidence(page, 'title'),
+]);
+
+/** Rejects a placeholder or a title as the abstract only when `knownTitles` is given, even if it is empty. */
+const runAllRules = async (html, page, url, knownTitles) => {
   // run through all rules if should apply
   const rules = [
     openreviewRule,
@@ -952,12 +961,16 @@ const runAllRules = async (html, page, url) => {
   const applicableRules = rules.filter((rule) => rule.shouldApplyRule(url));
 
   for (const rule of applicableRules) {
-    const { abstract, pdf, error } = await rule.executeRule(html, page);
+    const { abstract: foundAbstract, pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
       return {error};
     }
+
+    const isFalseAbstract = foundAbstract && knownTitles
+      && !isAbstract(foundAbstract, [...knownTitles, ...await gatherTitles(page)]);
+    const abstract = isFalseAbstract ? null : foundAbstract;
 
     if (abstract || pdf) {
       return {

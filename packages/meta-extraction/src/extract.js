@@ -4,7 +4,6 @@ import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import AnonPlugin from 'puppeteer-extra-plugin-anonymize-ua';
 import { tidy as htmlTidy } from 'htmltidy2';
 import { runAllRules } from './abstractExtractionRules.js';
-import { isAbstract } from './abstractText.js';
 import { trackDocument } from './documentResponse.js';
 import { buildFinding, lookUpPaper } from './lookup.js';
 import { trackNavigation } from './navigation.js';
@@ -47,7 +46,7 @@ const buildRefusal = ({ status, url, retryAfter }) => {
   });
 };
 
-const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
+const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy, knownTitles }) => {
   const { catchUp, waitForLoad, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
     if (enableJavaScript) await goToLastPage(url);
@@ -70,7 +69,7 @@ const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, en
 
     const rawHtml = await readBody();
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
-    const { abstract, pdf, error } = await runAllRules(html, page, finalUrl)
+    const { abstract, pdf, error } = await runAllRules(html, page, finalUrl, knownTitles)
       .catch((ruleError) => ({ error: getErrorMessage(ruleError) }));
     if (abstract || pdf) {
       return {
@@ -105,7 +104,7 @@ const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, en
   }
 };
 
-const visit = async (browser, url, skipTidy) => {
+const visit = async (browser, url, { skipTidy, knownTitles }) => {
   console.log(`Extracting abstract from ${url}`);
   const enableJavaScript = shouldEnableJavaScript(url);
   const timeout = getTimeout(url);
@@ -123,16 +122,16 @@ const visit = async (browser, url, skipTidy) => {
   const isPageHeld = () => isLoaded || (!enableJavaScript && trackedDocument.getDocumentResponse() !== null);
   initRequestInterception(page, enableJavaScript, isPageHeld);
 
-  return readPage(page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy });
+  return readPage(page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy, knownTitles });
 };
 
-const followHops = async (browser, url, skipTidy) => {
+const followHops = async (browser, url, { skipTidy, knownTitles }) => {
   let currentUrl = url;
   let shouldSkipTidy = skipTidy;
   let result = null;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
-    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, shouldSkipTidy).catch((error) => {
+    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, { skipTidy: shouldSkipTidy, knownTitles }).catch((error) => {
       if (!result) throw error;
       return { result };
     });
@@ -153,7 +152,7 @@ const followHops = async (browser, url, skipTidy) => {
   });
 };
 
-const scrape = async (url, { skipTidy, launchOptions }) => {
+const scrape = async (url, { skipTidy, launchOptions, knownTitles }) => {
   const browser = await puppeteer.launch({
     headless: 'new',
     downloadBehavior: { policy: 'deny' },
@@ -163,20 +162,15 @@ const scrape = async (url, { skipTidy, launchOptions }) => {
     args: ['--disable-features=HttpsFirstBalancedModeAutoEnable,OmniboxEverywhere', ...(launchOptions.args ?? [])],
   });
   try {
-    return await followHops(browser, url, skipTidy);
+    return await followHops(browser, url, { skipTidy, knownTitles });
   } finally {
     await closeBrowser(browser);
   }
 };
 
-const dropFalseAbstract = (scraped, titles) => {
-  if (!scraped.abstract || isAbstract(scraped.abstract, titles)) return scraped;
-  return { ...scraped, abstract: null, outcome: scraped.pdf ? scraped.outcome : OUTCOMES.notAvailable };
-};
-
 const scrapeMissing = async (url, options, found) => {
   try {
-    return dropFalseAbstract(await scrape(url, options), found.titles);
+    return await scrape(url, { ...options, knownTitles: found.titles });
   } catch (error) {
     if (!found.abstract && !found.pdf && !found.openCopy && !found.rateLimit) throw error;
     console.log(`Could not open ${url}: ${getErrorMessage(error)}`);
