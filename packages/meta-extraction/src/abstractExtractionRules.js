@@ -401,7 +401,7 @@ const ieeeXploreOrgRule = {
 };
 
 const arxivOrgRule = {
-  shouldApplyRule: (url) => /\/\/(www\.|export\.)?arxiv\.org\/abs\//.test(url),
+  shouldApplyRule: (url) => /^https?:\/\/(www\.|export\.)?arxiv\.org\/abs\//.test(url),
   executeRule: async (html, page) => {
     console.log(' run arxiv rule');
     const highwirePressTags = await gatherHighwirePressTags(page);
