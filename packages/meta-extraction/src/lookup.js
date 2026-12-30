@@ -35,6 +35,11 @@ const getWait = ({ retryAfter }) => retryAfter ?? Infinity;
 
 const pickShorterWait = (current, next) => _.minBy(_.compact([current, next]), getWait);
 
+const getPdf = (paper, answer, { knowsVersions = false }) => {
+  if (paper.hasVersion && !knowsVersions) return null;
+  return paper.pdfUrl ?? answer.pdf;
+};
+
 /** Asks each provider in turn for what is still missing, until there is an abstract and a pdf. */
 const lookUpPaper = async (paper) => {
   const found = { abstract: null, pdf: null, openCopy: null, rateLimit: null, titles: [] };
@@ -44,7 +49,7 @@ const lookUpPaper = async (paper) => {
     if (answer) {
       found.titles.push(answer.title);
       found.abstract ??= buildFinding(answer.abstract, provider.name);
-      found.pdf ??= buildFinding(paper.pdfUrl ?? answer.pdf, provider.name);
+      found.pdf ??= buildFinding(getPdf(paper, answer, provider), provider.name);
       found.openCopy ??= buildFinding(answer.openCopy, provider.name);
     }
     if (found.abstract && found.pdf) break;
