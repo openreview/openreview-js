@@ -178,10 +178,10 @@ const scrapeMissing = async (url, options, found) => {
   }
 };
 
-const extractPaper = async (paper, url, options) => {
+const extractPaper = async (paper, options) => {
   const found = await lookUpPaper(paper);
   const isComplete = found.abstract && found.pdf;
-  const scraped = isComplete ? buildResult() : await scrapeMissing(paper.pageUrl ?? url, options, found);
+  const scraped = isComplete ? buildResult() : await scrapeMissing(paper.pageUrl, options, found);
   const abstract = found.abstract ?? buildFinding(scraped.abstract, scraped.source);
   // The abs page of an arXiv version links the pdf of the latest one.
   const scrapedPdf = scraped.pdf && (paper.pdfUrl ?? scraped.pdf);
@@ -202,7 +202,7 @@ const extractPaper = async (paper, url, options) => {
 const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
   const options = { skipTidy, launchOptions };
   const paper = parsePaperLink(url);
-  const extractionResult = paper ? await extractPaper(paper, url, options) : await scrape(url, options);
+  const extractionResult = paper ? await extractPaper(paper, options) : await scrape(url, options);
   console.log('extractionResult: ', extractionResult);
   return extractionResult;
 };

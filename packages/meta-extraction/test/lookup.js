@@ -306,6 +306,12 @@ describe('Paper lookups', function () {
       assert.equal(abstract, 'Reading & writing.');
     });
 
+    it('should open the page of a DOI inside another link', async function () {
+      const { abstract, outcome } = await extractPage('https://arxiv.org/abs/https://doi.org/10.1000/paper');
+      assert.equal(abstract, 'We study pages.');
+      assert.equal(outcome, 'found');
+    });
+
     it('should read the abstract next to a longer title', async function () {
       useApis({ openAlex: () => openAlexWork({ index: null }) });
       const { abstract } = await extractPage('https://doi.org/10.1000/title-and-abstract');
