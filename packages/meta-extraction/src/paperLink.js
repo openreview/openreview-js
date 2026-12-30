@@ -29,7 +29,8 @@ const parseArxivId = (text) => {
 const parseDoi = (doi) => {
   const arxivPaper = doi.startsWith(ARXIV_DOI_PREFIX) ? parseArxivId(doi.slice(ARXIV_DOI_PREFIX.length)) : null;
   if (arxivPaper) return arxivPaper;
-  return /^10\.[\d.]+\/./.test(doi) ? { doi } : null;
+  if (!/^10\.[\d.]+\/./.test(doi)) return null;
+  return { doi, pageUrl: `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}` };
 };
 
 /** Returns the ids of the paper a link names, or null when the link must only be scraped. */
