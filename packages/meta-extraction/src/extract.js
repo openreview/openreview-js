@@ -172,7 +172,8 @@ const extract = async (url, { skipTidy = false, launchOptions = {} } = {}) => {
     downloadBehavior: { policy: 'deny' },
     ...launchOptions,
     // HTTPS-First mode blocks sites that only answer over http, and shows its own error page over a page that is held.
-    args: ['--disable-features=HttpsFirstBalancedModeAutoEnable', ...(launchOptions.args ?? [])],
+    // OmniboxEverywhere puts an icon in the macOS menu bar for every browser, headless or not.
+    args: ['--disable-features=HttpsFirstBalancedModeAutoEnable,OmniboxEverywhere', ...(launchOptions.args ?? [])],
   });
   try {
     const extractionResult = await followHops(browser, url, skipTidy);
