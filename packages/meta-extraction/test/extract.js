@@ -144,7 +144,20 @@ setTimeout(() => { location.href = '/never'; }, 100);
 setTimeout(() => window.stop(), 4000);
 </script></body></html>`,
   },
-  'www.aaai.org/leaves-for-http': { body: leavingPage('http://paper-fixture.org/found') },
+  'www.aaai.org/leaves-for-http': { body: leavingPage('http://paper-fixture.org/slow') },
+  'www.aaai.org/leaves-for-http-only': { body: leavingPage('http://http-only-fixture.org/slow') },
+  'http-only-fixture.org/slow': { body: paperPage, delay: 1500 },
+  'www.aaai.org/leaves-for-self-stopping': { body: leavingPage('/self-stopping') },
+  'www.aaai.org/self-stopping': {
+    delay: 1500,
+    restDelay: 5000,
+    body: `<html><head></head><body><script>
+setTimeout(() => {
+  window.stop();
+  document.body.append(Object.assign(document.createElement('script'), { src: '/leaving-frame.js' }));
+}, 100);
+</script>`,
+  },
   'paper-fixture.org/image-before-slow-end': { body: '<html><head><img src="/image">', restDelay: 1000, rest: `${abstractTag}</head></html>` },
   'www.aaai.org/keeps-leaving': { delay: 1500, body: leavingPage('/keeps-leaving') },
   'www.aaai.org/leaves-for-stopping-page': { body: leavingPage('/stopping-page') },
@@ -189,6 +202,13 @@ setTimeout(() => window.stop(), 300);
 
 const failOnNewPage = (browser) => {
   browser.newPage = async () => { throw new Error('Connection closed.'); };
+};
+const failOnSecondPage = (browser) => {
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = () => {
+    failOnNewPage(browser);
+    return newPage();
+  };
 };
 const withBrowser = async (prepare, run) => {
   const launch = puppeteer.launch;
@@ -529,14 +549,29 @@ describe('Extraction outcomes', function () {
     });
 
     it('should not read a later page that never loads because it cancels a navigation', async function () {
-      const { outcome } = await extractPage('https://www.aaai.org/leaves-for-stopping-page');
-      assert.equal(outcome, 'error');
+      await assertNothingExtracted('https://www.aaai.org/leaves-for-stopping-page', {
+        outcome: 'error',
+        error: 'The page did not finish within 15000 ms',
+        finalUrl: 'https://www.aaai.org/stopping-page',
+      });
     });
 
     it('should follow a script to an http address that Chrome upgrades to https', async function () {
       const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-http');
       assert.equal(abstract, 'We study local fixtures.');
-      assert.equal(finalUrl, 'https://paper-fixture.org/found');
+      assert.equal(finalUrl, 'https://paper-fixture.org/slow');
+    });
+
+    it('should follow a script to a site that only answers over http', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-http-only');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'http://http-only-fixture.org/slow');
+    });
+
+    it('should follow the script of a page that stops its own html', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-for-self-stopping');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
     });
 
     it('should read a paper whose script gives up on leaving', async function () {
@@ -605,15 +640,14 @@ describe('Extraction outcomes', function () {
   });
 
   it('should keep the result of a page when the browser fails on the next one', async function () {
-    const failOnSecondPage = (browser) => {
-      const newPage = browser.newPage.bind(browser);
-      browser.newPage = () => {
-        failOnNewPage(browser);
-        return newPage();
-      };
-    };
     await withBrowser(failOnSecondPage, () => (
       assertNothingExtracted('https://paper-fixture.org/refreshes-to-found', { outcome: 'not_available' })
+    ));
+  });
+
+  it('should reject when the browser fails after a resolver page', async function () {
+    await withBrowser(failOnSecondPage, () => (
+      assert.rejects(extractPage('https://doi.org/10.1000/refreshes'), /Connection closed/)
     ));
   });
 
