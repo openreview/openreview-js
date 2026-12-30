@@ -1,10 +1,10 @@
 const PLACEHOLDER = new RegExp([
-  '^[^\\p{L}\\p{N}]*(?:',
+  '^[^\\p{L}\\p{N}]*(?:(?:',
   '(?:(?:there is|this \\p{L}+ has) )?no abstracts?(?: is| was)?(?: currently)?(?: available| provided| found)?(?: for this \\p{L}+)?',
   '|(?:(?:an |the )?abstract (?:for this \\p{L}+ )?)?(?:is |was )?(?:currently )?',
   '(?:not (?:currently )?(?:available|provided|found)|unavailable|missing)(?: for this \\p{L}+)?',
-  '|this \\p{L}+ does not have an abstract|abstract|n/a',
-  ')(?: so a preview .*|[.!] .*)?[^\\p{L}\\p{N}]*$',
+  '|this \\p{L}+ does not have an abstract',
+  ')(?: so a preview .*|[.!] .*)?|abstract|n/a)[^\\p{L}\\p{N}]*$',
 ].join(''), 'iu');
 
 // Papers about these open with the term itself, so the word before them is not a label.
@@ -21,7 +21,7 @@ const LABELS = [
 
 const stripLabel = (text) => {
   const label = LABELS.find((regex) => regex.test(text));
-  return label ? text.replace(label, '') : text;
+  return label ? stripLabel(text.replace(label, '')) : text;
 };
 
 const normalizeWhitespace = (text) => text.replace(/\s+/g, ' ').trim();
