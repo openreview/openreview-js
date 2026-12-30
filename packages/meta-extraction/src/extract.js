@@ -174,7 +174,7 @@ const scrapeMissing = async (url, options, found) => {
   } catch (error) {
     if (!Object.values(found).some(Boolean)) throw error;
     console.log(`Could not open ${url}: ${getErrorMessage(error)}`);
-    return buildResult({ outcome: OUTCOMES.error });
+    return buildResult();
   }
 };
 

@@ -63,4 +63,6 @@ const startFakeWeb = async (pages) => {
   };
 };
 
-export { startFakeWeb };
+const redirectTo = (location) => ({ status: 302, headers: { location } });
+
+export { redirectTo, startFakeWeb };

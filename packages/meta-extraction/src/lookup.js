@@ -1,3 +1,4 @@
+import _ from 'lodash';
 import { OUTCOMES, classifyRefusal, parseRetryAfter } from './outcomes.js';
 import { cleanProviderAbstract } from './providerText.js';
 import { arxiv } from './providers/arxiv.js';
@@ -32,16 +33,13 @@ const getProviders = ({ arxivId, hasVersion }) => {
 
 const getWait = ({ retryAfter }) => retryAfter ?? Infinity;
 
-const pickShorterWait = (current, next) => {
-  if (!current || !next) return current ?? next;
-  return getWait(next) < getWait(current) ? next : current;
-};
+const pickShorterWait = (current, next) => _.minBy(_.compact([current, next]), getWait);
 
 /** Asks each provider in turn for what is still missing, until there is an abstract and a pdf. */
 const lookUpPaper = async (paper) => {
   const found = { abstract: null, pdf: null, openCopy: null, rateLimit: null };
   for (const provider of getProviders(paper)) {
-    const { answer = null, rateLimit = null } = await askProvider(provider, paper);
+    const { answer, rateLimit } = await askProvider(provider, paper);
     found.rateLimit = pickShorterWait(found.rateLimit, rateLimit);
     if (answer) {
       found.abstract ??= buildFinding(answer.abstract, provider.name);
