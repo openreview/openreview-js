@@ -1,6 +1,7 @@
 import assert from 'assert';
 import puppeteer from 'puppeteer-extra';
 import { extract } from '../src/extract.js';
+import { stubApis } from './fixtures/fakeApis.js';
 import { startFakeWeb } from './fixtures/fakeWeb.js';
 
 const paperPage = `<!DOCTYPE html><html><head><title>Paper</title>
@@ -32,13 +33,11 @@ const movingPage = `<!DOCTYPE html><html><head><title>Paper</title>${abstractTag
 <script>addEventListener('load', () => setTimeout(() => { location.href = '/429'; }, 1000));</script>
 </head><body><!--${'wait '.repeat(2000000)}--></body></html>`;
 
-const arxivFeed = `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Paper</title><summary>We study feeds.</summary>
-<link title="pdf" href="https://arxiv.org/pdf/2012.00001v1" rel="related" type="application/pdf"/></entry></feed>`;
-
 const ieeePage = `<!DOCTYPE html><html><head><title>Paper</title></head><body><script>
 xplGlobal.document.metadata={"abstract":"We study metadata.","pdfPath":"/iel7/2.pdf"};
 </script></body></html>`;
+const ieeePageWithAmpersand = `<!DOCTYPE html><html><head><title>Paper</title></head><body>
+<p>xplGlobal.document.metadata={"abstract":"Reading & writing.","pdfPath":"/iel7/3.pdf"}</p></body></html>`;
 const pageWithFrameAndScript = paperPage.replace('<p>Paper</p>', '<iframe src="/frame"></iframe><script src="/missing.js"></script>');
 
 const redirectTo = (location) => ({ status: 302, headers: { location } });
@@ -86,7 +85,11 @@ const pages = {
   'linkinghub.elsevier.com/refreshes-later': { body: refreshPage('2;url=https://paper-fixture.org/found') },
   'ieeexplore.ieee.org/document/77/': { body: refreshPage('0;url=https://paper-fixture.org/found') },
   'doi.org/10.1000/refreshes': { body: refreshPage('0;url=https://paper-fixture.org/found') },
-  'export.arxiv.org/refreshes': { body: refreshPage('0;url=https://paper-fixture.org/found') },
+  'www.lrec-conf.org/refreshes': {
+    body: `<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found"><table><tr><td>Full paper</td></tr></table>${longBody}`,
+  },
+  'arxiv.org/abs/2012.00001': { body: paperPage },
+  'ieeexplore.ieee.org/document/3/': { body: ieeePageWithAmpersand },
   'doi.org/10.1000/refreshes-after-images': {
     body: `<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found">${manyImages}`,
   },
@@ -186,8 +189,6 @@ setTimeout(() => window.stop(), 300);
   'ieeexplore.ieee.org/document/1/': { body: plainPage },
   'ieeexplore.ieee.org/document/2/': { body: ieeePage },
   'resolver-fixture.org/ieee': redirectTo('http://ieeexplore.ieee.org/document/2/'),
-  'export.arxiv.org/api/query?id_list=2012.00001': { headers: { 'content-type': 'application/atom+xml' }, body: arxivFeed },
-  'export.arxiv.org/api/query?id_list=2012.09491': { status: 429, headers: { 'Retry-After': '3' }, body: 'Rate exceeded.' },
 
   'doi.org/10.1000/found': redirectTo('https://linkinghub.elsevier.com/retrieve/pii/FOUND'),
   'linkinghub.elsevier.com/retrieve/pii/FOUND': { body: '<meta http-equiv="refresh" content="0;url=https://paper-fixture.org/found">' },
@@ -226,13 +227,16 @@ const withBrowser = async (prepare, run) => {
 
 describe('Extraction outcomes', function () {
   let web;
+  let apis;
 
   before(async function () {
+    apis = stubApis();
     web = await startFakeWeb(pages);
   });
 
   after(function () {
     web.stop();
+    apis.restore();
   });
 
   const extractPage = (url) => extract(url, { launchOptions: web.launchOptions });
@@ -327,28 +331,12 @@ describe('Extraction outcomes', function () {
     await assertNothingExtracted('https://www.aaai.org/busy-200', { outcome: 'error', error: 'The page did not finish within 15000 ms' });
   });
 
-  it('should return rate_limited when the arXiv API refuses a rewritten url', async function () {
-    const { outcome, retryAfter, error } = await extractPage('https://arxiv.org/abs/2012.09491');
-    assert.equal(outcome, 'rate_limited');
-    assert.equal(retryAfter, 3);
-    assert.equal(error, null);
-  });
-
-  ['https://arxiv.org/abs/2012.00001', 'https://arxiv.org/abs/https://arxiv.org/abs/2012.00001'].forEach((url) => {
-    it(`should read the arXiv API feed for ${url}`, async function () {
-      const { abstract, pdf, outcome } = await extractPage(url);
-      assert.equal(abstract, 'We study feeds.');
-      assert.equal(pdf, 'https://arxiv.org/pdf/2012.00001v1');
-      assert.equal(outcome, 'found');
-    });
-  });
-
   it('should read raw html when asked to skip tidy', async function () {
-    const { abstract } = await extract('http://export.arxiv.org/api/query?id_list=2012.00001', {
-      skipTidy: true,
-      launchOptions: web.launchOptions,
-    });
-    assert.equal(abstract, 'We study feeds.');
+    const url = 'https://ieeexplore.ieee.org/document/3/';
+    const { abstract } = await extract(url, { skipTidy: true, launchOptions: web.launchOptions });
+    assert.equal(abstract, 'Reading & writing.');
+    const { outcome: tidyOutcome } = await extractPage(url);
+    assert.equal(tidyOutcome, 'error');
   });
 
   it('should return error for a 500', async function () {
@@ -394,9 +382,10 @@ describe('Extraction outcomes', function () {
       assert.equal(finalUrl, 'https://paper-fixture.org/found');
     });
 
-    it('should rewrite an arXiv link it leads to', async function () {
-      const { abstract } = await extractPage('https://paper-fixture.org/refreshes-to-arxiv');
-      assert.equal(abstract, 'We study feeds.');
+    it('should read the arXiv page it leads to', async function () {
+      const { abstract, finalUrl } = await extractPage('https://paper-fixture.org/refreshes-to-arxiv');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://arxiv.org/abs/2012.00001');
     });
 
     it('should keep the cookies of the first page', async function () {
@@ -445,7 +434,7 @@ describe('Extraction outcomes', function () {
     });
 
     it('should follow the refresh of a page that makes its site rule throw', async function () {
-      const { abstract } = await extractPage('https://export.arxiv.org/refreshes');
+      const { abstract } = await extractPage('https://www.lrec-conf.org/refreshes');
       assert.equal(abstract, 'We study local fixtures.');
     });
 
@@ -650,21 +639,6 @@ describe('Extraction outcomes', function () {
     await withBrowser(failOnSecondPage, () => (
       assert.rejects(extractPage('https://doi.org/10.1000/refreshes'), /Connection closed/)
     ));
-  });
-
-  it('should log a rewritten url once', async function () {
-    const url = `https://arxiv.org/abs/${'https://arxiv.org/abs/'.repeat(5)}2012.00001`;
-    const consoleLog = console.log;
-    const lines = [];
-    console.log = (...args) => lines.push(args.join(' '));
-    try {
-      await extractPage(url);
-    } finally {
-      console.log = consoleLog;
-    }
-    assert.deepEqual(lines.filter((line) => line.startsWith('Rewriting')), [
-      `Rewriting ${url} to http://export.arxiv.org/api/query?id_list=2012.00001`,
-    ]);
   });
 
   it('should not let a script move the page away while it is read', async function () {
