@@ -3,16 +3,16 @@ import { withinTimeout } from './helpers.js';
 const waitOptions = { waitUntil: 'networkidle0', timeout: 0 };
 const MAX_REPLACEMENT_WAIT = 500;
 
-const isCancelled = (request) => request.failure()?.errorText === 'net::ERR_ABORTED';
 // After any other failure Chrome moves on to its own error page.
-const canCommit = (request) => Boolean(request.response() || request.failure()) && !isCancelled(request);
+const isCancelled = (request) => request.failure()?.errorText === 'net::ERR_ABORTED';
 
 /**
  * Returns a function that goes to a url and waits until the network is quiet on the page its scripts end
  * on. page.goto() alone ends on the first page when a script leaves it for one that is slow to answer.
  * Call this before other request handlers are added, so that a request is seen before it can fail.
+ * `session` is a CDP session of the page with the Page domain enabled.
  */
-const trackNavigation = (page) => {
+const trackNavigation = (page, session) => {
   let pendingRequest = null;
   let onCancel = () => {};
 
@@ -28,9 +28,9 @@ const trackNavigation = (page) => {
       onCancel();
     }, MAX_REPLACEMENT_WAIT);
   });
-  page.on('framenavigated', (frame) => {
-    // Puppeteer also reports a change of the url within the page, such as history.replaceState().
-    if (frame !== page.mainFrame() || !pendingRequest || !canCommit(pendingRequest)) return;
+  // Puppeteer's own framenavigated also fires when a page only edits its url, and can fire before the response is known.
+  session.on('Page.frameNavigated', ({ frame }) => {
+    if (frame.loaderId !== pendingRequest?.id) return;
     pendingRequest = null;
     onCancel = () => {};
   });
