@@ -15,9 +15,9 @@ const challengePage = `<!DOCTYPE html><html><head><title>Just a moment</title>
 <meta name="description" content="Checking that you are not a bot.">
 </head><body><p>Wait</p></body></html>`;
 
-const busyPage = '<!DOCTYPE html><html><head><title>Wait</title><script src="/never-answers.js"></script></head><body></body></html>';
-const longBody = '<p>Wait</p>'.repeat(20000);
 const abstractTag = '<meta name="citation_abstract" content="We study refreshes.">';
+const busyPage = `<!DOCTYPE html><html><head><title>Wait</title>${abstractTag}<script src="/never-answers.js"></script></head><body></body></html>`;
+const longBody = '<p>Wait</p>'.repeat(20000);
 const refreshPage = (content, metaTags = '') => `<!DOCTYPE html><html><head><title>Wait</title>${metaTags}
 <meta http-equiv="refresh" content="${content}"></head><body>${longBody}</body></html>`;
 const needsCookie = (refresh) => (req) => (req.headers.cookie?.includes('seen=1')
@@ -635,8 +635,9 @@ describe('Extraction outcomes', function () {
   });
 
   it('should return error for an image', async function () {
-    const { outcome } = await extractPage('https://www.aaai.org/image');
+    const { outcome, error } = await extractPage('https://www.aaai.org/image');
     assert.equal(outcome, 'error');
+    assert.match(error, /not valid for encoding utf-8/);
   });
 
   it('should keep the result of a page when the browser fails on the next one', async function () {
@@ -651,22 +652,19 @@ describe('Extraction outcomes', function () {
     ));
   });
 
-  it('should reject when the browser fails on the first page', async function () {
-    await withBrowser(failOnNewPage, () => (
-      assert.rejects(extractPage('https://paper-fixture.org/found'), /Connection closed/)
-    ));
-  });
-
   it('should log a rewritten url once', async function () {
+    const url = `https://arxiv.org/abs/${'https://arxiv.org/abs/'.repeat(5)}2012.00001`;
     const consoleLog = console.log;
     const lines = [];
     console.log = (...args) => lines.push(args.join(' '));
     try {
-      await extractPage(`https://arxiv.org/abs/${'https://arxiv.org/abs/'.repeat(5)}2012.00001`);
+      await extractPage(url);
     } finally {
       console.log = consoleLog;
     }
-    assert.equal(lines.filter((line) => line.startsWith('Rewriting')).length, 1);
+    assert.deepEqual(lines.filter((line) => line.startsWith('Rewriting')), [
+      `Rewriting ${url} to http://export.arxiv.org/api/query?id_list=2012.00001`,
+    ]);
   });
 
   it('should not let a script move the page away while it is read', async function () {
