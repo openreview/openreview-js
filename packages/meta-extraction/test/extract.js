@@ -2,7 +2,7 @@ import assert from 'assert';
 import puppeteer from 'puppeteer-extra';
 import { extract } from '../src/extract.js';
 import { stubApis } from './fixtures/fakeApis.js';
-import { startFakeWeb } from './fixtures/fakeWeb.js';
+import { redirectTo, startFakeWeb } from './fixtures/fakeWeb.js';
 
 const paperPage = `<!DOCTYPE html><html><head><title>Paper</title>
 <meta name="citation_abstract" content="We study local fixtures.">
@@ -39,8 +39,6 @@ xplGlobal.document.metadata={"abstract":"We study metadata.","pdfPath":"/iel7/2.
 const ieeePageWithAmpersand = `<!DOCTYPE html><html><head><title>Paper</title></head><body>
 <p>xplGlobal.document.metadata={"abstract":"Reading & writing.","pdfPath":"/iel7/3.pdf"}</p></body></html>`;
 const pageWithFrameAndScript = paperPage.replace('<p>Paper</p>', '<iframe src="/frame"></iframe><script src="/missing.js"></script>');
-
-const redirectTo = (location) => ({ status: 302, headers: { location } });
 
 const pages = {
   'paper-fixture.org/found': { body: paperPage },

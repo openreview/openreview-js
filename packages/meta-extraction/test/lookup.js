@@ -2,13 +2,12 @@ import assert from 'assert';
 import { format } from 'node:util';
 import { extract } from '../src/extract.js';
 import { arxivFeed, arxivPaper, openAlexWork, stubApis } from './fixtures/fakeApis.js';
-import { startFakeWeb } from './fixtures/fakeWeb.js';
+import { redirectTo, startFakeWeb } from './fixtures/fakeWeb.js';
 
 const page = ({ abstract, pdf } = {}) => `<!DOCTYPE html><html><head><title>Paper</title>
 ${abstract ? `<meta name="citation_abstract" content="${abstract}">` : ''}
 ${pdf ? `<meta name="citation_pdf_url" content="${pdf}">` : ''}
 </head><body><p>Paper</p></body></html>`;
-const redirectTo = (location) => ({ status: 302, headers: { location } });
 
 const publishedPdf = { version: 'publishedVersion', 'pdf_url': 'https://publisher-fixture.org/paper.pdf' };
 const neverAnswers = ({ signal }) => new Promise((_, reject) => {
@@ -219,7 +218,7 @@ describe('Paper lookups', function () {
     }).forEach(([limited, [openAlex, arxiv, expectedSource, expectedWait]]) => {
       it(`should return the shortest known wait when nothing is found and requests are limited by ${limited}`, async function () {
         useApis({ openAlex, arxiv });
-        const { outcome, source, retryAfter, error } = await extractPage('https://arxiv.org/abs/2012.09999');
+        const { outcome, source, retryAfter, error } = await extract('https://arxiv.org/abs/2012.09999', withoutChrome);
         assert.equal(outcome, 'rate_limited');
         assert.equal(source, expectedSource);
         assert.equal(retryAfter, expectedWait);
@@ -251,7 +250,7 @@ describe('Paper lookups', function () {
 
     it('should return rate_limited without a wait when OpenAlex does not give one', async function () {
       useApis({ openAlex: rateLimited() });
-      const { outcome, retryAfter } = await extractPage('https://doi.org/10.1000/plain');
+      const { outcome, retryAfter } = await extract('https://doi.org/10.1000/plain', withoutChrome);
       assert.equal(outcome, 'rate_limited');
       assert.equal(retryAfter, null);
     });
@@ -295,7 +294,7 @@ describe('Paper lookups', function () {
         useApis({ openAlex: () => openAlexWork({ location: publishedPdf }) });
         await extract(url, withoutChrome);
         assert.deepEqual(apis.requests.map((request) => request.url), [
-          `https://api.openalex.org/works/doi:${id}?select=id,title,abstract_inverted_index,best_oa_location`,
+          `https://api.openalex.org/works/doi:${id}?select=title,abstract_inverted_index,best_oa_location`,
         ]);
       });
     });

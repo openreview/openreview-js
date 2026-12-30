@@ -4,7 +4,7 @@ const rebuildAbstract = (invertedIndex) => Object.entries(invertedIndex ?? {})
   .map(({ word }) => word)
   .join(' ');
 
-const FIELDS = 'id,title,abstract_inverted_index,best_oa_location';
+const FIELDS = 'title,abstract_inverted_index,best_oa_location';
 
 const buildHeaders = () => {
   const key = process.env.OPENALEX_API_KEY?.trim();

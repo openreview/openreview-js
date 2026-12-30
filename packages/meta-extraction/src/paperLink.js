@@ -2,9 +2,7 @@ const DOI_HOSTS = ['doi.org', 'dx.doi.org'];
 const ARXIV_HOSTS = ['arxiv.org', 'www.arxiv.org', 'export.arxiv.org'];
 
 const ARXIV_DOI_PREFIX = '10.48550/arxiv.';
-const NEW_ARXIV_ID = /^(\d{4}\.\d{4,5})(v\d+)?$/;
-// arXiv finds nothing for an old id that keeps its subject class, such as the GT of math.GT/0309136.
-const OLD_ARXIV_ID = /^([a-z-]+)(?:\.[a-z-]+)?(\/\d{7})(v\d+)?$/;
+const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?$/;
 
 const decode = (text) => {
   try {
@@ -15,11 +13,10 @@ const decode = (text) => {
 };
 
 const parseArxivId = (text) => {
-  const [, newId, newVersion] = text.match(NEW_ARXIV_ID) ?? [];
-  const [, archive, number, oldVersion] = text.match(OLD_ARXIV_ID) ?? [];
-  const id = newId ?? (archive && `${archive}${number}`);
-  if (!id) return null;
-  const version = newVersion ?? oldVersion ?? '';
+  const [, fullId, version = ''] = text.match(ARXIV_ID) ?? [];
+  if (!fullId) return null;
+  // arXiv finds nothing for an old id that keeps its subject class, such as the GT of math.GT/0309136.
+  const id = fullId.replace(/\.[a-z-]+\//, '/');
   return {
     doi: `${ARXIV_DOI_PREFIX}${id}`,
     arxivId: `${id}${version}`,
