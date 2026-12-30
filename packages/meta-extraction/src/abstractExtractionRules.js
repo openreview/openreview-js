@@ -913,9 +913,10 @@ const generalRule = {
       (p) => p?.type === 'abstract' && p.value
     );
 
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
+    const [abstract, ...otherAbstracts] = _.map(_.orderBy(abstractEvidences, 'value.length', 'desc'), 'value');
     return {
-      abstract:longestAbstractEvidence?.value,
+      abstract,
+      otherAbstracts,
       pdf:allEvidence.find(
         (p) => p?.type === 'pdf' && p.value
       )?.value
@@ -933,12 +934,14 @@ const gatherTitles = (page) => Promise.all([
   selectElemTextEvidence(page, 'title'),
 ]);
 
-const buildAbstract = async (text, page, knownTitles) => {
-  const cleanText = await cleanAbstract(text, page);
-  if (!cleanText || !knownTitles) return cleanText;
-  const titles = [...knownTitles, ...await gatherTitles(page)];
-  // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
-  return [text, cleanText].every((version) => isAbstract(version, titles)) ? cleanText : null;
+const pickAbstract = async (texts, page, titles) => {
+  for (const text of texts) {
+    const cleanText = await cleanAbstract(text, page);
+    if (!titles) return cleanText;
+    // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
+    if ([text, cleanText].every((version) => isAbstract(version, titles))) return cleanText;
+  }
+  return null;
 };
 
 /** Rejects a placeholder or a title as the abstract only when `knownTitles` is given, even if it is empty. */
@@ -969,19 +972,24 @@ const runAllRules = async (html, page, url, knownTitles) => {
   ];
   const applicableRules = rules.filter((rule) => rule.shouldApplyRule(url));
 
+  const titles = knownTitles && [...knownTitles, ...await gatherTitles(page)];
+  let sitePdf = null;
+
   for (const rule of applicableRules) {
-    const { abstract: text, pdf, error } = await rule.executeRule(html, page);
+    const { abstract: text, otherAbstracts = [], pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
       return {error};
     }
 
-    const abstract = await buildAbstract(text, page, knownTitles);
-    if (abstract || pdf) return { abstract, pdf: cleanPdf(pdf, page) };
+    const abstract = await pickAbstract([text, ...otherAbstracts], page, titles);
+    sitePdf ??= cleanPdf(pdf, page);
+    const isRejected = text && !abstract;
+    if (abstract || (pdf && !isRejected)) return { abstract, pdf: sitePdf };
   }
 
-  return {};
+  return { pdf: sitePdf };
 };
 
 export {

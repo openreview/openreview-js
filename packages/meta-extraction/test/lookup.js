@@ -86,6 +86,20 @@ describe('Paper lookups', function () {
         'paper-fixture.org/title': { body: page({ abstract: 'A paper on indexes.' }) },
         'doi.org/10.1000/own-title': redirectTo('https://paper-fixture.org/own-title'),
         'paper-fixture.org/own-title': { body: page({ abstract: 'A Paper on Pages', title: 'A paper on pages' }) },
+        'doi.org/10.1000/title-and-abstract': redirectTo('https://paper-fixture.org/title-and-abstract'),
+        'paper-fixture.org/title-and-abstract': {
+          body: page({ abstract: 'We study brevity.' }).replace('</head>', '<meta name="description" content="A Paper on Indexes"></head>'),
+        },
+        'doi.org/10.1000/acm': redirectTo('https://dl.acm.org/doi/10.1000/acm'),
+        'dl.acm.org/doi/10.1000/acm': {
+          body: `<html><head><meta name="DCTERMS.Abstract" content="No abstract available"></head><body>
+<a title="PDF" href="/doi/pdf/10.1000/acm">PDF</a><div class="abstract">We study general rules.</div></body></html>`,
+        },
+        'doi.org/10.1000/acm-without-abstract': redirectTo('https://dl.acm.org/doi/10.1000/acm-without-abstract'),
+        'dl.acm.org/doi/10.1000/acm-without-abstract': {
+          body: `<html><head><meta name="DCTERMS.Abstract" content="No abstract available"></head><body>
+<a title="PDF" href="/doi/pdf/10.1000/acm">PDF</a></body></html>`,
+        },
         'doi.org/10.1000/two-labels': redirectTo('https://paper-fixture.org/two-labels'),
         'paper-fixture.org/two-labels': {
           body: '<html><body><div class="abstract"><h2>Abstract</h2> <p>Abstract. We study labels.</p></div></body></html>',
@@ -256,6 +270,21 @@ describe('Paper lookups', function () {
         const { abstract, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
         assert.equal(abstract, null);
         assert.equal(outcome, 'not_available');
+      });
+    });
+
+    it('should read the abstract next to a longer title', async function () {
+      useApis({ openAlex: () => openAlexWork({ index: null }) });
+      const { abstract } = await extractPage('https://doi.org/10.1000/title-and-abstract');
+      assert.equal(abstract, 'We study brevity.');
+    });
+
+    Object.entries({ acm: 'We study general rules.', 'acm-without-abstract': null }).forEach(([name, expected]) => {
+      it(`should keep the pdf of a site and look for the abstract elsewhere on its page for ${name}`, async function () {
+        const { abstract, pdf, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
+        assert.equal(abstract, expected);
+        assert.equal(pdf, 'https://dl.acm.org/doi/pdf/10.1000/acm');
+        assert.equal(outcome, 'found');
       });
     });
 
