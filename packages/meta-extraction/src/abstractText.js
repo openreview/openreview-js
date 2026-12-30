@@ -1,9 +1,10 @@
 const PLACEHOLDER = new RegExp([
   '^[^\\p{L}\\p{N}]*(?:',
-  '(?:(?:there is|this \\p{L}+ has) )?no abstracts?(?: is| was)?(?: available| provided| found)?(?: for this \\p{L}+)?',
-  '|(?:(?:an |the )?abstract )?(?:is |was )?(?:not (?:available|provided|found)|unavailable)(?: for this \\p{L}+)?(?: so a preview .*)?',
-  '|abstract|n/a',
-  ')?[^\\p{L}\\p{N}]*$',
+  '(?:(?:there is|this \\p{L}+ has) )?no abstracts?(?: is| was)?(?: currently)?(?: available| provided| found)?(?: for this \\p{L}+)?',
+  '|(?:(?:an |the )?abstract (?:for this \\p{L}+ )?)?(?:is |was )?(?:currently )?',
+  '(?:not (?:currently )?(?:available|provided|found)|unavailable|missing)(?: for this \\p{L}+)?',
+  '|this \\p{L}+ does not have an abstract|abstract|n/a',
+  ')(?: so a preview .*|[.!] .*)?[^\\p{L}\\p{N}]*$',
 ].join(''), 'iu');
 
 // Papers about these open with the term itself, so the word before them is not a label.
@@ -38,7 +39,8 @@ const toComparable = (text) => text
 
 /** Tells whether text can be an abstract, which a placeholder and any part of the paper's titles cannot. */
 const isAbstract = (text, titles) => {
-  if (PLACEHOLDER.test(toPlainAbstract(text?.replace(MARKUP, ' ')))) return false;
+  const abstract = toPlainAbstract(text?.replace(MARKUP, ' '));
+  if (!/[\p{L}\p{N}]/u.test(abstract) || PLACEHOLDER.test(abstract)) return false;
   return !titles.some((title) => typeof title === 'string' && toComparable(title).includes(toComparable(text)));
 };
 
