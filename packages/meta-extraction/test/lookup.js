@@ -4,7 +4,8 @@ import { extract } from '../src/extract.js';
 import { arxivFeed, arxivPaper, openAlexWork, stubApis } from './fixtures/fakeApis.js';
 import { redirectTo, startFakeWeb } from './fixtures/fakeWeb.js';
 
-const page = ({ abstract, pdf } = {}) => `<!DOCTYPE html><html><head><title>Paper</title>
+const page = ({ abstract, pdf, title } = {}) => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Paper</title>
+${title ? `<meta name="citation_title" content="${title}">` : ''}
 ${abstract ? `<meta name="citation_abstract" content="${abstract}">` : ''}
 ${pdf ? `<meta name="citation_pdf_url" content="${pdf}">` : ''}
 </head><body><p>Paper</p></body></html>`;
@@ -83,6 +84,14 @@ describe('Paper lookups', function () {
         'paper-fixture.org/plain': { body: page() },
         'doi.org/10.1000/title': redirectTo('https://paper-fixture.org/title'),
         'paper-fixture.org/title': { body: page({ abstract: 'A paper on indexes.' }) },
+        'doi.org/10.1000/own-title': redirectTo('https://paper-fixture.org/own-title'),
+        'paper-fixture.org/own-title': { body: page({ abstract: 'A Paper on Pages', title: 'A paper on pages' }) },
+        'doi.org/10.1000/quoted-title': redirectTo('https://paper-fixture.org/quoted-title'),
+        'paper-fixture.org/quoted-title': { body: page({ abstract: '“Why Trust You?”: Explaining Classifiers' }) },
+        'doi.org/10.1000/clipped-title': redirectTo('https://paper-fixture.org/clipped-title'),
+        'paper-fixture.org/clipped-title': { body: page({ abstract: 'Extracting Keywords from Text' }) },
+        'doi.org/10.1000/marked-up-title': redirectTo('https://paper-fixture.org/marked-up-title'),
+        'paper-fixture.org/marked-up-title': { body: page({ abstract: 'Fast k-means &amp; friends' }) },
         'doi.org/10.1000/title-and-pdf': redirectTo('https://paper-fixture.org/title-and-pdf'),
         'paper-fixture.org/title-and-pdf': { body: page({ abstract: 'A Paper on Indexes', pdf: 'https://paper-fixture.org/title.pdf' }) },
         'doi.org/10.1000/placeholder': redirectTo('https://paper-fixture.org/placeholder'),
@@ -207,6 +216,25 @@ describe('Paper lookups', function () {
           finalUrl: `https://paper-fixture.org/${name}`,
         });
       });
+    });
+
+    Object.entries({
+      'quoted-title': '“Why Trust You?”: Explaining Classifiers',
+      'clipped-title': 'Extracting Keywords from Text',
+      'marked-up-title': 'Fast <i>k</i>-means &amp; friends',
+    }).forEach(([name, title]) => {
+      it(`should recognize the ${name}, which the page gives as its abstract`, async function () {
+        useApis({ openAlex: () => openAlexWork({ index: null, title }) });
+        const { abstract, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
+        assert.equal(abstract, null);
+        assert.equal(outcome, 'not_available');
+      });
+    });
+
+    it('should recognize the own title of a page OpenAlex does not know, which the page gives as its abstract', async function () {
+      const { abstract, outcome } = await extractPage('https://doi.org/10.1000/own-title');
+      assert.equal(abstract, null);
+      assert.equal(outcome, 'not_available');
     });
 
     it('should keep the pdf next to a title, which the page gives as its abstract', async function () {
