@@ -517,6 +517,10 @@ describe('Paper lookups', function () {
       'Abstract Abstract. We study labels.': 'We study labels.',
       'Abstract: Abstract Interpretation is a theory.': 'Abstract Interpretation is a theory.',
       '[Abstract. We study labels.]': '[Abstract. We study labels.]',
+      'Abstract: Abstract Machine models are studied.': 'Abstract Machine models are studied.',
+      'ABSTRACT INTERPRETATION IS A THEORY.': 'ABSTRACT INTERPRETATION IS A THEORY.',
+      'ABSTRACT  SYNTAX TREES ARE STUDIED.': 'ABSTRACT SYNTAX TREES ARE STUDIED.',
+      'ABSTRACT WE STUDY LABELS.': 'WE STUDY LABELS.',
       'ABSTRACTWe study labels.': 'We study labels.',
       'AbstractWe study labels.': 'We study labels.',
       'Abstract-Interpretation-based analyzers are sound.': 'Abstract-Interpretation-based analyzers are sound.',
@@ -558,6 +562,7 @@ describe('Paper lookups', function () {
       'There is no abstract available.',
       'No abstract provided.',
       'Abstract\n  No abstract available\n  Keywords\n  indexes',
+      'No abstract available.\nKeywords: indexes',
       'Abstract unavailable',
       'Abstract: Not available',
       'Abstract Not Available',
@@ -584,7 +589,7 @@ describe('Paper lookups', function () {
       });
     });
 
-    ['A Paper on Feeds', 'a paper  on feeds.', 'Abstract: A Paper on Feeds'].forEach((summary) => {
+    ['A Paper on Feeds', 'a paper  on feeds.', 'Abstract: A Paper on Feeds', 'Abstract Abstract. A Paper on Feeds'].forEach((summary) => {
       it(`should reject ${JSON.stringify(summary)}, which is the title`, async function () {
         const { abstract, outcome } = await lookUpSummary(summary, 'A Paper\n  on Feeds');
         assert.equal(abstract, null);
