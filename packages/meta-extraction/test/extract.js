@@ -130,8 +130,22 @@ setTimeout(() => document.querySelector('iframe').remove(), 300);
     headers: { 'content-type': 'text/javascript' },
     body: 'top.location.href = "/slow-paper"',
   },
-  'www.aaai.org/leaves-after-slow-frame': { body: `<iframe src="/slow-frame"></iframe>${leavingPage('/slow-redirect')}` },
-  'www.aaai.org/slow-frame': { delay: 1500 },
+  'www.aaai.org/never': { neverAnswers: true },
+  'www.aaai.org/paper-with-pending-frame': { body: `<html><head>${abstractTag}</head><body><iframe src="/never"></iframe></body></html>` },
+  'www.aaai.org/changes-its-mind': {
+    body: `<script>
+setTimeout(() => { location.href = '/never'; }, 100);
+setTimeout(() => { location.href = '/slow-redirect'; }, 1500);
+</script>`,
+  },
+  'www.aaai.org/leaves-for-stopping-page': { body: leavingPage('/stopping-page') },
+  'www.aaai.org/stopping-page': {
+    delay: 1500,
+    body: `<script>
+setTimeout(() => { location.href = '/never'; }, 100);
+setTimeout(() => window.stop(), 300);
+</script><script src="/never.js"></script>${abstractTag}`,
+  },
   'www.aaai.org/leaves-twice': { body: leavingPage('/leaves-again') },
   'www.aaai.org/leaves-again': { delay: 1500, body: leavingPage('/redirect-chain') },
   'www.aaai.org/redirect-chain': { ...redirectTo('/slow-redirect'), delay: 1500 },
@@ -482,10 +496,15 @@ describe('Extraction outcomes', function () {
       assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
     });
 
-    it('should wait for a slow frame of the page it leaves', async function () {
-      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-after-slow-frame');
+    it('should follow a script that leaves for another page before the first one answers', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/changes-its-mind');
       assert.equal(abstract, 'We study local fixtures.');
       assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
+    it('should not read a later page that never loads because it cancels a navigation', async function () {
+      const { outcome } = await extractPage('https://www.aaai.org/leaves-for-stopping-page');
+      assert.equal(outcome, 'error');
     });
 
     it('should stop waiting when the response has no content', async function () {
@@ -517,6 +536,11 @@ describe('Extraction outcomes', function () {
 
   it('should not wait for the requests of a frame that was removed', async function () {
     const { abstract } = await extractPage('https://www.aaai.org/removes-pending-frame');
+    assert.equal(abstract, 'We study refreshes.');
+  });
+
+  it('should read a paper with a frame that never answers', async function () {
+    const { abstract } = await extractPage('https://www.aaai.org/paper-with-pending-frame');
     assert.equal(abstract, 'We study refreshes.');
   });
 
