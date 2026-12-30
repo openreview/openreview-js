@@ -1,10 +1,15 @@
 const PLACEHOLDER = /^(?:no abstract(?: is)?(?: available)?|abstract(?:(?: is)? not available)?|n\/a)\.?$/i;
 
-// Some papers open with a term such as "Abstract Meaning Representation", so a space alone does not end the label.
+// Papers about these open with the term itself, so the word before them is not a label.
+const ABSTRACT_TERMS = [
+  'Algebra', 'Argumentation', 'Art', 'Data Type', 'Interpretation', 'Interpreter', 'Meaning Representation',
+  'Reasoning', 'Rewriting', 'State Machine', 'Syntax', 'Visual Reasoning',
+];
+
 const LABELS = [
   /^abstract(?:\s*[:.\u2013\u2014]\s*|\s+-\s+|[^\S\n]*\n\s*)/i,
   /^ABSTRACT\s+/,
-  /^Abstract\s+(?=\p{Lu}\p{L}*\s+\P{Lu})/u,
+  new RegExp(`^Abstract\\s+(?!(?:${ABSTRACT_TERMS.join('|')})s?\\b)(?=[\\p{Lu}\\p{N}])`, 'u'),
 ];
 
 const stripLabel = (text) => {
