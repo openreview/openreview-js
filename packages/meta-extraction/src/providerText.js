@@ -1,4 +1,10 @@
-const PLACEHOLDER = /^(?:no abstract(?: is)?(?: available)?|abstract(?:(?: is)? not available)?|n\/a)\.?$/i;
+const PLACEHOLDER = new RegExp([
+  '^[^\\p{L}\\p{N}]*(?:',
+  '(?:there is )?no abstract(?: is)?(?: available| provided)?(?: for this \\p{L}+)?',
+  '|(?:abstract )?(?:is )?(?:not (?:available|provided)|unavailable)(?: for this \\p{L}+)?',
+  '|abstract|n/a',
+  ')[^\\p{L}\\p{N}]*$',
+].join(''), 'iu');
 
 // Papers about these open with the term itself, so the word before them is not a label.
 const ABSTRACT_TERMS = [

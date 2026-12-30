@@ -411,6 +411,7 @@ describe('Paper lookups', function () {
       'Abstract Syntax Trees represent programs.': 'Abstract Syntax Trees represent programs.',
       'We resolve References and Keywords in Related Material.': 'We resolve References and Keywords in Related Material.',
       'We study papers with no abstract available.': 'We study papers with no abstract available.',
+      'No abstract is available for half of the papers we study.': 'No abstract is available for half of the papers we study.',
     }).forEach(([summary, expected]) => {
       it(`should turn ${JSON.stringify(summary)} into ${JSON.stringify(expected)}`, async function () {
         const { abstract } = await lookUpSummary(summary);
@@ -426,6 +427,13 @@ describe('Paper lookups', function () {
       'No abstract',
       'N/A',
       'Abstract',
+      'No abstract is available for this article.',
+      '[No abstract available]',
+      'There is no abstract available.',
+      'No abstract provided.',
+      'Abstract unavailable',
+      'Abstract: Not available',
+      'Abstract Not Available',
       ' ',
     ].forEach((placeholder) => {
       it(`should reject the placeholder ${JSON.stringify(placeholder)}`, async function () {
