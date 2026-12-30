@@ -108,6 +108,7 @@ const pages = {
   'www.aaai.org/slow-html': { body: '<html><head>', restDelay: 1500, rest: `<script src="/slow.js"></script>${abstractTag}</head></html>` },
   'www.aaai.org/leaves-for-slow-script': { body: leavingPage('/slow-script') },
   'www.aaai.org/slow-script': { body: '<html><head>', restDelay: 1500, rest: '<script>location.href = "/slow-paper";</script></head></html>' },
+  'www.aaai.org/image': { headers: { 'content-type': 'image/png' }, body: Buffer.from('89504e470d0a1a0a', 'hex') },
   'www.aaai.org/leaves-for-download': { body: leavingPage('/download') },
   'www.aaai.org/download': { headers: { 'content-disposition': 'attachment' }, body: 'file' },
   'www.aaai.org/leaves-twice': { body: leavingPage('/leaves-again') },
@@ -472,6 +473,11 @@ describe('Extraction outcomes', function () {
         finalUrl: 'https://www.aaai.org/endless',
       });
     });
+  });
+
+  it('should return error for an image', async function () {
+    const { outcome } = await extractPage('https://www.aaai.org/image');
+    assert.equal(outcome, 'error');
   });
 
   it('should keep the result of a page when the browser fails on the next one', async function () {

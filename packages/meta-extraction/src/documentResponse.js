@@ -9,6 +9,7 @@ const REFRESH_REASONS = ['metaTagRefresh', 'httpHeaderRefresh'];
 const MAX_REFRESH_DELAY_SECONDS = 5;
 const MAX_REFRESH_URL_LENGTH = 2048;
 const MAX_LOAD_WAIT = 5000;
+const strictDecoder = new TextDecoder('utf-8', { fatal: true });
 
 const isFollowable = (url, delay) => delay <= MAX_REFRESH_DELAY_SECONDS
   && url.length <= MAX_REFRESH_URL_LENGTH
@@ -90,7 +91,7 @@ const trackDocument = async (page) => {
   const readBody = async () => {
     const requestId = await body.promise;
     const { body: content, base64Encoded } = await session.send('Network.getResponseBody', { requestId });
-    return base64Encoded ? Buffer.from(content, 'base64').toString() : content;
+    return base64Encoded ? strictDecoder.decode(Buffer.from(content, 'base64')) : content;
   };
 
   return {
