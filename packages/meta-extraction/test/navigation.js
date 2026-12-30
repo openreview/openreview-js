@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
-import { setImmediate } from 'node:timers/promises';
+import { setTimeout } from 'node:timers/promises';
 import { trackDocument } from '../src/documentResponse.js';
 import { trackNavigation } from '../src/navigation.js';
 
@@ -11,53 +11,65 @@ const buildPage = (methods) => Object.assign(new EventEmitter(), {
   getDefaultTimeout: () => 1000,
   ...methods,
 });
-const buildRequest = (redirectChain = []) => ({
+const buildRequest = (redirectChain = [], errorText = 'net::ERR_ABORTED') => ({
   isNavigationRequest: () => true,
   frame: () => mainFrame,
-  failure: () => ({ errorText: 'net::ERR_ABORTED' }),
+  failure: () => ({ errorText }),
   redirectChain: () => redirectChain,
 });
+const startNavigation = (goto) => {
+  const waits = [];
+  const page = buildPage({
+    goto: async () => goto(page, waits),
+    waitForNavigation: () => {
+      waits.push(Promise.withResolvers());
+      return waits.at(-1).promise;
+    },
+  });
+  const navigation = { waits, isDone: false };
+  navigation.lastPage = trackNavigation(page)(url).then(() => { navigation.isDone = true; });
+  return navigation;
+};
 
 describe('trackNavigation', function () {
   it('should wait for the last page even when page.goto() ends after that page is shown', async function () {
-    const waits = [];
-    const page = buildPage({
-      goto: async () => {
-        page.emit('request', buildRequest());
-        page.emit('request', buildRequest());
-        waits[0].resolve();
-      },
-      waitForNavigation: () => {
-        waits.push(Promise.withResolvers());
-        return waits.at(-1).promise;
-      },
+    const navigation = startNavigation((page, waits) => {
+      [buildRequest(), buildRequest()].forEach((request) => page.emit('request', request));
+      waits[0].resolve();
     });
-    let isDone = false;
-    const lastPage = trackNavigation(page)(url).then(() => { isDone = true; });
 
-    await setImmediate();
-    assert.equal(isDone, false);
-    waits[1].resolve();
-    await lastPage;
+    await setTimeout(10);
+    assert.equal(navigation.isDone, false);
+    navigation.waits[1].resolve();
+    await navigation.lastPage;
   });
 
   it('should go back to waiting for the page that stays when a redirected navigation is cancelled', async function () {
-    const waits = [];
-    const page = buildPage({
-      goto: async () => {
-        const firstHop = buildRequest();
-        const lastHop = buildRequest([firstHop]);
-        [buildRequest(), firstHop, lastHop].forEach((request) => page.emit('request', request));
-        waits[0].resolve();
-        page.emit('requestfailed', lastHop);
-      },
-      waitForNavigation: () => {
-        waits.push(Promise.withResolvers());
-        return waits.at(-1).promise;
-      },
+    const navigation = startNavigation((page) => {
+      const firstHop = buildRequest();
+      const lastHop = buildRequest([firstHop]);
+      [buildRequest(), firstHop, lastHop].forEach((request) => page.emit('request', request));
+      page.emit('requestfailed', lastHop);
     });
 
-    await trackNavigation(page)(url);
+    await setTimeout(600);
+    assert.equal(navigation.isDone, false);
+    navigation.waits[0].resolve();
+    await navigation.lastPage;
+  });
+
+  it('should wait for the page Chrome shows when a navigation fails', async function () {
+    const navigation = startNavigation((page, waits) => {
+      const failed = buildRequest([], 'net::ERR_CONNECTION_RESET');
+      [buildRequest(), failed].forEach((request) => page.emit('request', request));
+      waits[0].resolve();
+      page.emit('requestfailed', failed);
+    });
+
+    await setTimeout(600);
+    assert.equal(navigation.isDone, false);
+    navigation.waits[1].resolve();
+    await navigation.lastPage;
   });
 });
 
