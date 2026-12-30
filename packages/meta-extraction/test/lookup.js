@@ -81,6 +81,12 @@ describe('Paper lookups', function () {
         'paper-fixture.org/abstract-only': { body: page({ abstract: 'We study pages.' }) },
         'doi.org/10.1000/plain': redirectTo('https://paper-fixture.org/plain'),
         'paper-fixture.org/plain': { body: page() },
+        'doi.org/10.1000/title': redirectTo('https://paper-fixture.org/title'),
+        'paper-fixture.org/title': { body: page({ abstract: 'A paper on indexes.' }) },
+        'doi.org/10.1000/title-and-pdf': redirectTo('https://paper-fixture.org/title-and-pdf'),
+        'paper-fixture.org/title-and-pdf': { body: page({ abstract: 'A Paper on Indexes', pdf: 'https://paper-fixture.org/title.pdf' }) },
+        'doi.org/10.1000/placeholder': redirectTo('https://paper-fixture.org/placeholder'),
+        'paper-fixture.org/placeholder': { body: page({ abstract: 'Abstract not available' }) },
         'doi.org/10.1000/limited': { status: 429, headers: { 'Retry-After': '40' } },
         'doi.org/10.1000/blocked': redirectTo('https://paper-fixture.org/blocked'),
         'paper-fixture.org/blocked': { status: 403 },
@@ -186,6 +192,35 @@ describe('Paper lookups', function () {
         assert.equal(source, 'scrape');
         assert.deepEqual(apis.hosts().sort(), ['api.openalex.org', 'export.arxiv.org']);
       });
+    });
+
+    ['title', 'placeholder'].forEach((name) => {
+      it(`should return not_available for a ${name}, which the page gives as its abstract`, async function () {
+        useApis({ openAlex: () => openAlexWork({ index: null }) });
+        assert.deepEqual(await extractPage(`https://doi.org/10.1000/${name}`), {
+          abstract: null,
+          pdf: null,
+          error: null,
+          outcome: 'not_available',
+          source: 'scrape',
+          retryAfter: null,
+          finalUrl: `https://paper-fixture.org/${name}`,
+        });
+      });
+    });
+
+    it('should keep the pdf next to a title, which the page gives as its abstract', async function () {
+      useApis({ openAlex: () => openAlexWork({ index: null }) });
+      const { abstract, pdf, outcome } = await extractPage('https://doi.org/10.1000/title-and-pdf');
+      assert.equal(abstract, null);
+      assert.equal(pdf, 'https://paper-fixture.org/title.pdf');
+      assert.equal(outcome, 'found');
+    });
+
+    it('should compare a title that starts with Abstract, which the page gives as its abstract', async function () {
+      useApis({ openAlex: () => openAlexWork({ index: null, title: 'Abstract: A Paper on Indexes' }) });
+      const { abstract } = await extractPage('https://doi.org/10.1000/title');
+      assert.equal(abstract, null);
     });
 
     it('should not take the title in the description of an abs page for the abstract', async function () {
@@ -449,6 +484,11 @@ describe('Paper lookups', function () {
         assert.equal(abstract, null);
         assert.equal(outcome, 'found');
       });
+    });
+
+    it('should reject a title that starts with the label', async function () {
+      const { abstract } = await lookUpSummary('Abstract Deep Learning', 'Abstract Deep Learning');
+      assert.equal(abstract, null);
     });
 
     it('should reject an OpenAlex abstract that is the title', async function () {
