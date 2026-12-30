@@ -495,6 +495,8 @@ describe('Paper lookups', function () {
       'Abstract 3D printing is studied.': '3D printing is studied.',
       'Abstract- We study labels.': 'We study labels.',
       'Abstract-We study labels.': 'We study labels.',
+      'Abstract--We study labels.': 'We study labels.',
+      'Abstract -- We study labels.': 'We study labels.',
       'Abstract -We study labels.': 'We study labels.',
       'Abstract | We study labels.': 'We study labels.',
       'Abstract “Big data” is studied.': '“Big data” is studied.',
