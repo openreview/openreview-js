@@ -34,11 +34,23 @@ const trackDocument = async (page) => {
   let refreshUrl = null;
   let load = Promise.withResolvers();
   let body = Promise.withResolvers();
+  let currentLoaderId = null;
+  let pendingLoaderId = null;
+  let onSettled = () => {};
+  const idleLoaderIds = new Set();
 
+  const checkSettled = () => {
+    if (!pendingLoaderId && idleLoaderIds.has(currentLoaderId)) onSettled();
+  };
+
+  session.on('Network.requestWillBeSent', ({ frameId, loaderId, requestId }) => {
+    if (frameId === mainFrameId && requestId === loaderId) pendingLoaderId = loaderId;
+  });
   session.on('Network.responseReceived', ({ frameId, loaderId, requestId, response }) => {
     if (frameId !== mainFrameId || requestId !== loaderId) return;
     refreshUrl = null;
-    load.resolve();
+    currentLoaderId = loaderId;
+    pendingLoaderId = null;
     load = Promise.withResolvers();
     body = Promise.withResolvers();
     documentResponse = {
@@ -53,16 +65,31 @@ const trackDocument = async (page) => {
       if (requestId === documentResponse?.requestId) body.resolve(requestId);
     });
   });
-  // Chrome fires no load event for a download or a 204.
   session.on('Network.loadingFailed', ({ requestId }) => {
-    if (requestId === documentResponse?.requestId) load.resolve();
+    if (requestId === pendingLoaderId) pendingLoaderId = null;
+    // Chrome never reports a download or a 204 as idle.
+    if (requestId === documentResponse?.requestId) idleLoaderIds.add(requestId);
+    checkSettled();
+  });
+  session.on('Page.lifecycleEvent', ({ frameId, loaderId, name }) => {
+    if (frameId !== mainFrameId || name !== 'networkIdle') return;
+    idleLoaderIds.add(loaderId);
+    checkSettled();
+  });
+  // Chrome's error page for a site that cannot be reached has no response.
+  session.on('Page.frameNavigated', ({ frame }) => {
+    if (frame.id === mainFrameId) currentLoaderId = frame.loaderId;
   });
   session.on('Page.frameScheduledNavigation', ({ frameId, reason, delay, url }) => {
     if (frameId !== mainFrameId || !REFRESH_REASONS.includes(reason)) return;
     refreshUrl = isFollowable(url, delay) ? url : null;
   });
   session.on('Page.loadEventFired', () => load.resolve());
-  await Promise.all([session.send('Network.enable'), session.send('Page.enable')]);
+  await Promise.all([
+    session.send('Network.enable'),
+    session.send('Page.enable'),
+    session.send('Page.setLifecycleEventsEnabled', { enabled: true }),
+  ]);
 
   const catchUp = () => session.send('Page.getFrameTree');
 
@@ -79,13 +106,11 @@ const trackDocument = async (page) => {
   };
 
   const settle = async () => {
-    let settledResponse;
-    do {
-      settledResponse = documentResponse;
-      await load.promise;
-      await page.waitForNetworkIdle();
-      await catchUp();
-    } while (settledResponse !== documentResponse);
+    await catchUp();
+    await new Promise((resolve) => {
+      onSettled = resolve;
+      checkSettled();
+    });
   };
 
   const readBody = async () => {

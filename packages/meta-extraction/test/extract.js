@@ -108,6 +108,18 @@ const pages = {
   'www.aaai.org/slow-html': { body: '<html><head>', restDelay: 1500, rest: `<script src="/slow.js"></script>${abstractTag}</head></html>` },
   'www.aaai.org/leaves-for-slow-script': { body: leavingPage('/slow-script') },
   'www.aaai.org/slow-script': { body: '<html><head>', restDelay: 1500, rest: '<script>location.href = "/slow-paper";</script></head></html>' },
+  'www.aaai.org/leaves-with-pending-script': {
+    body: `<html><head><script async src="/never.js"></script></head><body><script>
+setTimeout(() => { location.href = '/slow-paper'; }, 100);
+</script></body></html>`,
+  },
+  'www.aaai.org/never.js': { neverAnswers: true },
+  'www.aaai.org/removes-pending-frame': {
+    body: `<html><head>${abstractTag}</head><body><iframe src="https://paper-fixture.org/pending-frame"></iframe><script>
+setTimeout(() => document.querySelector('iframe').remove(), 300);
+</script></body></html>`,
+  },
+  'paper-fixture.org/pending-frame': { body: '<script src="https://www.aaai.org/never.js"></script>' },
   'www.aaai.org/image': { headers: { 'content-type': 'image/png' }, body: Buffer.from('89504e470d0a1a0a', 'hex') },
   'www.aaai.org/leaves-for-download': { body: leavingPage('/download') },
   'www.aaai.org/download': { headers: { 'content-disposition': 'attachment' }, body: 'file' },
@@ -448,6 +460,12 @@ describe('Extraction outcomes', function () {
       assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
     });
 
+    it('should not wait for the requests of the page it left', async function () {
+      const { abstract, finalUrl } = await extractPage('https://www.aaai.org/leaves-with-pending-script');
+      assert.equal(abstract, 'We study local fixtures.');
+      assert.equal(finalUrl, 'https://www.aaai.org/slow-paper');
+    });
+
     it('should not wait for a download to load', async function () {
       const { outcome, error } = await extractPage('https://www.aaai.org/leaves-for-download');
       assert.equal(outcome, 'error');
@@ -473,6 +491,11 @@ describe('Extraction outcomes', function () {
         finalUrl: 'https://www.aaai.org/endless',
       });
     });
+  });
+
+  it('should not wait for the requests of a frame that was removed', async function () {
+    const { abstract } = await extractPage('https://www.aaai.org/removes-pending-frame');
+    assert.equal(abstract, 'We study refreshes.');
   });
 
   it('should return error for an image', async function () {
