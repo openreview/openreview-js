@@ -135,7 +135,7 @@ setTimeout(() => document.querySelector('iframe').remove(), 300);
   'www.aaai.org/changes-its-mind': {
     body: `<script>
 setTimeout(() => { location.href = '/never'; }, 100);
-setTimeout(() => { location.href = '/slow-redirect'; }, 1500);
+setTimeout(() => { location.href = '/slow-redirect'; history.replaceState({}, '', '?retry'); }, 1500);
 </script>`,
   },
   'www.aaai.org/leaves-for-stopping-page': { body: leavingPage('/stopping-page') },
