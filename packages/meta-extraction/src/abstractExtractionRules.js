@@ -2,6 +2,7 @@
 // import maxBy from 'lodash/maxBy';
 
 import _ from 'lodash';
+import { isAbstract, isTitleOrNote } from './abstractText.js';
 
 const expandCaseVariations = (seed, sub) => {
   const variations = [...seed].reduce(
@@ -158,6 +159,17 @@ const cleanMathjax = async (str, page) => {
   } catch (error) {
     return str;
   }
+};
+
+const pickEvidence = (evidence, { longestFirst = true } = {}) => {
+  const abstracts = evidence.filter((p) => p?.type === 'abstract' && p.value);
+  const sortedAbstracts = longestFirst ? _.orderBy(abstracts, 'value.length', 'desc') : abstracts;
+  const [abstract, ...otherAbstracts] = _.map(sortedAbstracts, 'value');
+  return {
+    abstract,
+    otherAbstracts,
+    pdf: evidence.find((p) => p?.type === 'pdf' && p.value)?.value,
+  };
 };
 
 const cleanAbstract = async (abstract, page) => {
@@ -403,11 +415,7 @@ const arxivOrgRule = {
   shouldApplyRule: (url) => /^https?:\/\/(www\.|export\.)?arxiv\.org\/abs\//.test(url),
   executeRule: async (html, page) => {
     console.log(' run arxiv rule');
-    const highwirePressTags = await gatherHighwirePressTags(page);
-    return {
-      abstract: highwirePressTags.find((p) => p?.type === 'abstract' && p.value)?.value,
-      pdf: highwirePressTags.find((p) => p?.type === 'pdf' && p.value)?.value,
-    };
+    return pickEvidence(await gatherHighwirePressTags(page));
   },
 };
 
@@ -425,16 +433,7 @@ const linkSpringerComRule ={
       { type: 'abstract', value: abstractPara },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-    pdf:allEvidence.find(
-      (p) => p?.type === 'pdf' && p.value
-    )?.value};
+    return pickEvidence(allEvidence);
 }};
 
 const dlAcmOrgRule = {
@@ -504,16 +503,7 @@ const aclanthologyRule = {
       { type: 'pdf', value: pdf }
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -579,16 +569,7 @@ const neuripsCCRule = {
       { type: 'abstract', value: nextNextElementText }
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -604,16 +585,7 @@ const onlinelibraryWileyComRule = {
       { type: 'abstract', value: abstract }
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -629,16 +601,7 @@ const mdpiComRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -654,16 +617,7 @@ const ijcaiOrgRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -679,16 +633,7 @@ const academicOupComRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -699,7 +644,8 @@ const iospressComRule = {
     const highwirePressTags = await gatherHighwirePressTags(page);
 
     let abstract = await selectElemAttrEvidence(page, '[data-abstract]', 'data-abstract');
-    if (abstract==='No abstract') abstract = null;
+    const isMissing = abstract === 'No abstract';
+    if (isMissing) abstract = null;
     const getPDFButton = await selectElemAttrEvidence(page, 'a[class*="get-pdf"]', 'href');
 
     const allEvidence = [
@@ -708,16 +654,7 @@ const iospressComRule = {
       { type: 'pdf', value: getPDFButton },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return { ...pickEvidence(allEvidence), isMissing };
   }
 };
 
@@ -841,10 +778,7 @@ const ePrintIacrRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    return {
-      abstract: allEvidence.find((p) => p?.type === 'abstract' && p.value)?.value,
-      pdf: allEvidence.find((p) => p?.type === 'pdf' && p.value)?.value,
-    };
+    return pickEvidence(allEvidence, { longestFirst: false });
   },
 };
 
@@ -868,10 +802,7 @@ const jstageRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    return {
-      abstract: allEvidence.find((p) => p?.type === 'abstract' && p.value)?.value,
-      pdf: allEvidence.find((p) => p?.type === 'pdf' && p.value)?.value,
-    };
+    return pickEvidence(allEvidence, { longestFirst: false });
   },
 };
 
@@ -907,24 +838,35 @@ const generalRule = {
       { type: 'pdf', value:viewPDFButton },
     ];
 
-
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value
-    };
+    const isRepeated = allEvidence.filter((p) => p?.type === 'abstract' && p.value === description).length > 1;
+    return { ...pickEvidence(allEvidence), descriptionOnlyText: isRepeated ? null : description };
   }
 };
 
 //#endregion
 
-const runAllRules = async (html, page, url) => {
+const gatherTitles = (page) => Promise.all([
+  selectMetaEvidence(page, 'citation_title'),
+  selectMetaEvidence(page, 'og:title'),
+  selectMetaEvidence(page, 'og:title', 'property'),
+  selectMetaEvidence(page, 'DC.Title'),
+  selectElemTextEvidence(page, 'title'),
+]);
+
+const judgeTexts = (texts, page, titles) => Promise.all(texts.map(async (text) => {
+  const cleanText = await cleanAbstract(text, page);
+  // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
+  const versions = [text, cleanText];
+  return {
+    text,
+    cleanText,
+    isAccepted: versions.every((version) => isAbstract(version, titles)),
+    isRefusal: versions.some((version) => isTitleOrNote(version, titles)),
+  };
+}));
+
+/** Rejects a placeholder or a title as the abstract only when `knownTitles` is given, even if it is empty. */
+const runAllRules = async (html, page, url, knownTitles) => {
   // run through all rules if should apply
   const rules = [
     openreviewRule,
@@ -951,23 +893,36 @@ const runAllRules = async (html, page, url) => {
   ];
   const applicableRules = rules.filter((rule) => rule.shouldApplyRule(url));
 
+  const titles = knownTitles && [...knownTitles, ...await gatherTitles(page)];
+  let sitePdf = null;
+  let isDescriptionTrusted = true;
+
   for (const rule of applicableRules) {
-    const { abstract, pdf, error } = await rule.executeRule(html, page);
+    const { abstract: text, otherAbstracts = [], descriptionOnlyText, isMissing, pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
       return {error};
     }
 
-    if (abstract || pdf) {
-      return {
-        abstract: await cleanAbstract(abstract,page),
-        pdf: cleanPdf(pdf, page)
-      };
+    sitePdf ??= cleanPdf(pdf, page);
+    if (!titles) {
+      if (text || pdf) return { abstract: await cleanAbstract(text, page), pdf: sitePdf };
+      continue;
     }
+
+    const candidates = await judgeTexts(_.compact([text, ...otherAbstracts]), page, titles);
+    const [descriptions, pageTexts] = _.partition(candidates, { text: descriptionOnlyText });
+    // Next to a title or a "no abstract" note, the description is likely to be about the site.
+    if (_.some(pageTexts, 'isRefusal')) isDescriptionTrusted = false;
+    const usableTexts = isDescriptionTrusted ? [...pageTexts, ...descriptions] : pageTexts;
+    const abstract = _.find(usableTexts, 'isAccepted')?.cleanText;
+    if (abstract || (pdf && !text)) return { abstract, pdf: sitePdf };
+    // The description only stands in for the abstract on a page where no site rule finds anything.
+    if (text || isMissing) isDescriptionTrusted = false;
   }
 
-  return {};
+  return { pdf: sitePdf };
 };
 
 export {
