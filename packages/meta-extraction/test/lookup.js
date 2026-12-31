@@ -631,6 +631,7 @@ describe('Paper lookups', function () {
       'https://arxiv.org/abs/https://arxiv.org/abs/2012.00001': '2012.00001',
       'https://doi.org/10.48550/arXiv.2012.00001': '2012.00001',
       'https://doi.org/10.48550/arXiv.2012.00001/': '2012.00001',
+      'https://doi.org/10.48550/arXiv:2012.00001': '2012.00001',
       'https://doi.org/https://arxiv.org/abs/2012.00001': '2012.00001',
       'https://doi.org/https://doi.org/10.48550/arXiv.2012.00001': '2012.00001',
       'https://arxiv.org/abs/https://doi.org/10.48550/arXiv.2012.00001': '2012.00001',

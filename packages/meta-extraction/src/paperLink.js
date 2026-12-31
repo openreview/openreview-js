@@ -2,6 +2,8 @@ const DOI_HOSTS = ['doi.org', 'dx.doi.org'];
 const ARXIV_HOSTS = ['arxiv.org', 'www.arxiv.org', 'export.arxiv.org'];
 
 const ARXIV_DOI_PREFIX = '10.48550/arxiv.';
+// Some links have a colon in place of the dot, which doi.org does not resolve.
+const ARXIV_DOI = /^10\.48550\/arxiv[.:](.+)$/s;
 const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?(?:\.pdf)?\/?$/;
 
 const decode = (text) => {
@@ -27,7 +29,8 @@ const parseArxivId = (text) => {
 };
 
 const parseDoi = (doi) => {
-  const arxivPaper = doi.startsWith(ARXIV_DOI_PREFIX) ? parseArxivId(doi.slice(ARXIV_DOI_PREFIX.length)) : null;
+  const [, arxivId = ''] = doi.match(ARXIV_DOI) ?? [];
+  const arxivPaper = parseArxivId(arxivId);
   if (arxivPaper) return arxivPaper;
   if (!/^10\.[\d.]+\/./.test(doi)) return null;
   return { doi, pageUrl: `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}` };
