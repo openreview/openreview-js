@@ -2,7 +2,7 @@
 // import maxBy from 'lodash/maxBy';
 
 import _ from 'lodash';
-import { isAbstract } from './abstractText.js';
+import { isAbstract, isLabel } from './abstractText.js';
 
 const expandCaseVariations = (seed, sub) => {
   const variations = [...seed].reduce(
@@ -808,13 +808,12 @@ const jstageRule = {
 const generalRule = {
   // The description of an arXiv abs page is its title, which would pass for an abstract.
   shouldApplyRule: (url) => !arxivOrgRule.shouldApplyRule(url),
-  executeRule: async (html, page, { isSiteTextRejected }) => {
+  executeRule: async (html, page) => {
     console.log(' run general rule');
     const highwirePressTags = await gatherHighwirePressTags(page);
     const openGraphTags = await gatherOpenGraphTags(page);
     const dublinCoreTags = await gatherDublinCoreTags(page);
-    // Next to a rejected abstract, the description is likely to be about the site.
-    const description = isSiteTextRejected ? null : await selectMetaEvidence(page, 'description');
+    const description = await selectMetaEvidence(page, 'description');
     const abstractClass = await selectElemTextEvidence(page, '.abstract');
     const abstractId = await selectElemTextEvidence(page, '#abstract');
     const upperAbstractId = await selectElemTextEvidence(page, '#Abstract');
@@ -838,7 +837,8 @@ const generalRule = {
       { type: 'pdf', value:viewPDFButton },
     ];
 
-    return pickEvidence(allEvidence);
+    const isRepeated = allEvidence.filter((p) => p?.type === 'abstract' && p.value === description).length > 1;
+    return { ...pickEvidence(allEvidence), description: isRepeated ? null : description };
   }
 };
 
@@ -852,14 +852,14 @@ const gatherTitles = (page) => Promise.all([
   selectElemTextEvidence(page, 'title'),
 ]);
 
-const pickAbstract = async (texts, page, titles) => {
+const findAbstracts = async (texts, page, titles) => {
+  const abstracts = [];
   for (const text of texts) {
     const cleanText = await cleanAbstract(text, page);
-    if (!titles) return cleanText;
     // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
-    if ([text, cleanText].every((version) => isAbstract(version, titles))) return cleanText;
+    if ([text, cleanText].every((version) => isAbstract(version, titles))) abstracts.push({ text, cleanText });
   }
-  return null;
+  return abstracts;
 };
 
 /** Rejects a placeholder or a title as the abstract only when `knownTitles` is given, even if it is empty. */
@@ -892,20 +892,29 @@ const runAllRules = async (html, page, url, knownTitles) => {
 
   const titles = knownTitles && [...knownTitles, ...await gatherTitles(page)];
   let sitePdf = null;
-  let isSiteTextRejected = false;
+  let isAnyRejected = false;
 
   for (const rule of applicableRules) {
-    const { abstract: text, otherAbstracts = [], pdf, error } = await rule.executeRule(html, page, { isSiteTextRejected });
+    const { abstract: text, otherAbstracts = [], description, pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
       return {error};
     }
 
-    const abstract = await pickAbstract([text, ...otherAbstracts], page, titles);
     sitePdf ??= cleanPdf(pdf, page);
-    isSiteTextRejected = Boolean(titles && text && !abstract);
-    if ((text || pdf) && !isSiteTextRejected) return { abstract, pdf: sitePdf };
+    if (!titles) {
+      if (text || pdf) return { abstract: await cleanAbstract(text, page), pdf: sitePdf };
+      continue;
+    }
+
+    const texts = _.compact([text, ...otherAbstracts]);
+    const abstracts = await findAbstracts(texts, page, titles);
+    const rejectedTexts = _.difference(texts, _.map(abstracts, 'text'));
+    isAnyRejected ||= rejectedTexts.some((rejected) => rejected !== description && !isLabel(rejected));
+    // Next to a rejected abstract, the description is likely to be about the site.
+    const abstract = abstracts.find((candidate) => !isAnyRejected || candidate.text !== description)?.cleanText;
+    if (abstract || (pdf && !text)) return { abstract, pdf: sitePdf };
   }
 
   return { pdf: sitePdf };

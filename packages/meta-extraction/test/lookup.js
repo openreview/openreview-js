@@ -27,6 +27,17 @@ const pagesWithLongTitle = {
   'content.iospress.com/articles/1': '<div data-abstract="We study brevity."></div>',
 };
 
+const pagesWithDescription = {
+  'a note': [{ abstract: 'No abstract available' }, '', null],
+  'a title longer than it': [{ abstract: longTitle }, '', null],
+  'a heading': [{}, '<h2 id="abstract">Abstract</h2>', 'We study what a page says about itself.'],
+  'a note and the same text': [
+    { abstract: 'We study what a page says about itself.' },
+    '<div class="abstract">No abstract available</div>',
+    'We study what a page says about itself.',
+  ],
+};
+
 const publishedPdf = { version: 'publishedVersion', 'pdf_url': 'https://publisher-fixture.org/paper.pdf' };
 const neverAnswers = ({ signal }) => new Promise((_, reject) => {
   signal.addEventListener('abort', () => reject(signal.reason));
@@ -81,6 +92,14 @@ describe('Paper lookups', function () {
         ...Object.fromEntries(Object.entries(pagesWithLongTitle).flatMap(([address, body]) => [
           [`doi.org/10.1000/${address}`, redirectTo(`https://${address}`)],
           [address, { body: page({ abstract: longTitle }).replace('<p>Paper</p>', body) }],
+        ])),
+        ...Object.fromEntries(Object.values(pagesWithDescription).flatMap(([metas, body], i) => [
+          [`doi.org/10.1000/description-${i}`, redirectTo(`https://paper-fixture.org/description-${i}`)],
+          [`paper-fixture.org/description-${i}`, {
+            body: page(metas)
+              .replace('</head>', '<meta name="description" content="We study what a page says about itself."></head>')
+              .replace('<p>Paper</p>', body),
+          }],
         ])),
         ...Object.fromEntries(Object.entries(pagesReadInOrder).flatMap(([address, body]) => [
           [`doi.org/10.1000/${address}/placeholder`, redirectTo(`https://${address}/placeholder`)],
@@ -381,6 +400,15 @@ describe('Paper lookups', function () {
         assert.equal(abstract, expected);
         assert.equal(pdf, 'https://dl.acm.org/doi/pdf/10.1000/acm');
         assert.equal(outcome, 'found');
+      });
+    });
+
+    Object.entries(pagesWithDescription).forEach(([name, [, , expected]], i) => {
+      it(`should ${expected ? 'use' : 'not use'} the description of a page next to ${name}`, async function () {
+        useApis({ openAlex: () => openAlexWork({ index: null, title: longTitle }) });
+        const { abstract, outcome } = await extractPage(`https://doi.org/10.1000/description-${i}`);
+        assert.equal(abstract, expected);
+        assert.equal(outcome, expected ? 'found' : 'not_available');
       });
     });
 
