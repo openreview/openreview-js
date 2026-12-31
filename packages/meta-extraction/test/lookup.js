@@ -119,6 +119,11 @@ describe('Paper lookups', function () {
           body: page({ abstract: '<inline-formula></inline-formula>', pdf: 'https://www.mdpi.com/empty-formula/pdf' })
             .replace('</head>', '<meta name="description" content="We study the general rules that every page falls back to."></head>'),
         },
+        'doi.org/10.1000/site-description': redirectTo('https://www.jstage.jst.go.jp/article/2'),
+        'www.jstage.jst.go.jp/article/2': {
+          body: page({ abstract: 'No abstract available', pdf: 'https://www.jstage.jst.go.jp/article/2/_pdf' })
+            .replace('</head>', '<meta name="description" content="Access full-text academic articles."></head>'),
+        },
         'doi.org/10.1000/two-labels': redirectTo('https://paper-fixture.org/two-labels'),
         'paper-fixture.org/two-labels': {
           body: '<html><body><div class="abstract"><h2>Abstract</h2> <p>Abstract. We study labels.</p></div></body></html>',
@@ -383,6 +388,13 @@ describe('Paper lookups', function () {
       const { abstract, pdf } = await extractPage('https://www.mdpi.com/empty-formula');
       assert.equal(abstract, null);
       assert.equal(pdf, 'https://www.mdpi.com/empty-formula/pdf');
+    });
+
+    it('should not take the description of a site for the abstract it rejected', async function () {
+      const { abstract, pdf, outcome } = await extractPage('https://doi.org/10.1000/site-description');
+      assert.equal(abstract, null);
+      assert.equal(pdf, 'https://www.jstage.jst.go.jp/article/2/_pdf');
+      assert.equal(outcome, 'found');
     });
 
     it('should keep an abstract that the page labels twice', async function () {

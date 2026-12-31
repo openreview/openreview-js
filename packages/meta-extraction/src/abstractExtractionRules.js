@@ -808,12 +808,13 @@ const jstageRule = {
 const generalRule = {
   // The description of an arXiv abs page is its title, which would pass for an abstract.
   shouldApplyRule: (url) => !arxivOrgRule.shouldApplyRule(url),
-  executeRule: async (html, page) => {
+  executeRule: async (html, page, { isSiteTextRejected }) => {
     console.log(' run general rule');
     const highwirePressTags = await gatherHighwirePressTags(page);
     const openGraphTags = await gatherOpenGraphTags(page);
     const dublinCoreTags = await gatherDublinCoreTags(page);
-    const description = await selectMetaEvidence(page, 'description');
+    // Next to a rejected abstract, the description is likely to be about the site.
+    const description = isSiteTextRejected ? null : await selectMetaEvidence(page, 'description');
     const abstractClass = await selectElemTextEvidence(page, '.abstract');
     const abstractId = await selectElemTextEvidence(page, '#abstract');
     const upperAbstractId = await selectElemTextEvidence(page, '#Abstract');
@@ -891,9 +892,10 @@ const runAllRules = async (html, page, url, knownTitles) => {
 
   const titles = knownTitles && [...knownTitles, ...await gatherTitles(page)];
   let sitePdf = null;
+  let isSiteTextRejected = false;
 
   for (const rule of applicableRules) {
-    const { abstract: text, otherAbstracts = [], pdf, error } = await rule.executeRule(html, page);
+    const { abstract: text, otherAbstracts = [], pdf, error } = await rule.executeRule(html, page, { isSiteTextRejected });
 
     if (error) {
       if (error==='openreview rule') return {};
@@ -902,8 +904,8 @@ const runAllRules = async (html, page, url, knownTitles) => {
 
     const abstract = await pickAbstract([text, ...otherAbstracts], page, titles);
     sitePdf ??= cleanPdf(pdf, page);
-    const isRejected = titles && text && !abstract;
-    if ((text || pdf) && !isRejected) return { abstract, pdf: sitePdf };
+    isSiteTextRejected = Boolean(titles && text && !abstract);
+    if ((text || pdf) && !isSiteTextRejected) return { abstract, pdf: sitePdf };
   }
 
   return { pdf: sitePdf };
