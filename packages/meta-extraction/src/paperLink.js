@@ -40,8 +40,7 @@ const parsePaperLink = (url) => {
   const { host, pathname } = URL.parse(url) ?? {};
   if (![...DOI_HOSTS, ...ARXIV_HOSTS].includes(host)) return null;
   const path = decode(pathname);
-  // Some links contain another link, such as https://doi.org/https://arxiv.org/abs/2012.00001.
-  // Decoding a link that is not encoded as a whole would turn a %23 in its DOI into the start of a fragment.
+  // The undecoded path goes first, since decoding would turn a %23 in the DOI of an inner link into the start of a fragment.
   const innerUrl = findInnerUrl(pathname) ?? findInnerUrl(path);
   if (innerUrl) return parsePaperLink(innerUrl);
   if (DOI_HOSTS.includes(host)) return parseDoi(path.slice(1));

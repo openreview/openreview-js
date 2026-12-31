@@ -65,4 +65,4 @@ const startFakeWeb = async (pages) => {
 
 const redirectTo = (location) => ({ status: 302, headers: { location } });
 
-export { redirectTo, startFakeWeb };
+export { readFixture, redirectTo, startFakeWeb };
