@@ -115,6 +115,10 @@ describe('Paper lookups', function () {
           body: `<html><head><meta name="DCTERMS.Abstract" content="No abstract available"></head><body>
 <a title="PDF" href="/doi/pdf/10.1000/acm">PDF</a></body></html>`,
         },
+        'www.mdpi.com/empty-formula': {
+          body: page({ abstract: '<inline-formula></inline-formula>', pdf: 'https://www.mdpi.com/empty-formula/pdf' })
+            .replace('</head>', '<meta name="description" content="We study the general rules that every page falls back to."></head>'),
+        },
         'doi.org/10.1000/two-labels': redirectTo('https://paper-fixture.org/two-labels'),
         'paper-fixture.org/two-labels': {
           body: '<html><body><div class="abstract"><h2>Abstract</h2> <p>Abstract. We study labels.</p></div></body></html>',
@@ -373,6 +377,12 @@ describe('Paper lookups', function () {
         assert.equal(pdf, 'https://dl.acm.org/doi/pdf/10.1000/acm');
         assert.equal(outcome, 'found');
       });
+    });
+
+    it('should not look for another abstract on a page that is not looked up', async function () {
+      const { abstract, pdf } = await extractPage('https://www.mdpi.com/empty-formula');
+      assert.equal(abstract, null);
+      assert.equal(pdf, 'https://www.mdpi.com/empty-formula/pdf');
     });
 
     it('should keep an abstract that the page labels twice', async function () {
