@@ -2,8 +2,8 @@ const DOI_HOSTS = ['doi.org', 'dx.doi.org'];
 const ARXIV_HOSTS = ['arxiv.org', 'www.arxiv.org', 'export.arxiv.org'];
 
 const ARXIV_DOI_PREFIX = '10.48550/arxiv.';
-// Some links have a colon in place of the dot, which doi.org does not resolve.
-const ARXIV_DOI = /^10\.48550\/arxiv[.:](.+)$/s;
+// Some links to arXiv through doi.org are malformed, such as 10.48550/arXiv:2012.00001 or arxiv.org/abs/2012.00001.
+const ARXIV_LINK = /^(?!10\.(?!48550\/)).*\barxiv(?:\.org\/(?:abs|pdf)\/|[^a-z\d])(.+)$/s;
 const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?(?:\.pdf)?\/?$/;
 
 const decode = (text) => {
@@ -29,7 +29,7 @@ const parseArxivId = (text) => {
 };
 
 const parseDoi = (doi) => {
-  const [, arxivId = ''] = doi.match(ARXIV_DOI) ?? [];
+  const [, arxivId = ''] = doi.match(ARXIV_LINK) ?? [];
   const arxivPaper = parseArxivId(arxivId);
   if (arxivPaper) return arxivPaper;
   if (!/^10\.[\d.]+\/./.test(doi)) return null;
