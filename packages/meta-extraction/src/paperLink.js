@@ -33,13 +33,16 @@ const parseDoi = (doi) => {
   return { doi, pageUrl: `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}` };
 };
 
+const findInnerUrl = (path) => path.match(/^\/(?!10\.).*?(https?:\/\/.+)$/is)?.[1];
+
 /** Returns the ids of the paper a link names, or null when the link must only be scraped. */
 const parsePaperLink = (url) => {
   const { host, pathname } = URL.parse(url) ?? {};
   if (![...DOI_HOSTS, ...ARXIV_HOSTS].includes(host)) return null;
   const path = decode(pathname);
   // Some links contain another link, such as https://doi.org/https://arxiv.org/abs/2012.00001.
-  const [, innerUrl] = path.match(/^\/(?!10\.).*(https?:\/\/.+)$/s) ?? [];
+  // Decoding a link that is not encoded as a whole would turn a %23 in its DOI into the start of a fragment.
+  const innerUrl = findInnerUrl(pathname) ?? findInnerUrl(path);
   if (innerUrl) return parsePaperLink(innerUrl);
   if (DOI_HOSTS.includes(host)) return parseDoi(path.slice(1));
   const [, id] = path.match(/^\/(?:abs|pdf)\/(.+)$/s) ?? [];
