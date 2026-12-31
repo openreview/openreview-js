@@ -10,6 +10,18 @@ ${abstract ? `<meta name="citation_abstract" content="${abstract}">` : ''}
 ${pdf ? `<meta name="citation_pdf_url" content="${pdf}">` : ''}
 </head><body><p>Paper</p></body></html>`;
 
+const longTitle = 'A Paper on Indexes and on Every Other Structure That Makes a Search Fast';
+const pagesWithLongTitle = {
+  'link.springer.com/chapter/1': '<div id="Abs1-content"><p>We study brevity.</p></div>',
+  'aclanthology.org/1/': '<div class="acl-abstract">We study brevity.</div>',
+  'papers.neurips.cc/paper/1': '<h4>Abstract</h4><p>We study brevity.</p>',
+  'onlinelibrary.wiley.com/doi/1': '<section class="article-section__abstract"><p>We study brevity.</p></section>',
+  'www.mdpi.com/1': '<section class="html-abstract"><div class="html-p">We study brevity.</div></section>',
+  'www.ijcai.org/proceedings/1': '<div class="article__abstract">We study brevity.</div>',
+  'academic.oup.com/article/1': '<section class="abstract"><p class="chapter-para">We study brevity.</p><p>Topic: indexes</p></section>',
+  'content.iospress.com/articles/1': '<div data-abstract="We study brevity."></div>',
+};
+
 const publishedPdf = { version: 'publishedVersion', 'pdf_url': 'https://publisher-fixture.org/paper.pdf' };
 const neverAnswers = ({ signal }) => new Promise((_, reject) => {
   signal.addEventListener('abort', () => reject(signal.reason));
@@ -61,6 +73,10 @@ describe('Paper lookups', function () {
 
     before(async function () {
       web = await startFakeWeb({
+        ...Object.fromEntries(Object.entries(pagesWithLongTitle).flatMap(([address, body]) => [
+          [`doi.org/10.1000/${address}`, redirectTo(`https://${address}`)],
+          [address, { body: page({ abstract: longTitle }).replace('<p>Paper</p>', body) }],
+        ])),
         'doi.org/10.1000/paper': redirectTo('https://paper-fixture.org/paper'),
         'paper-fixture.org/paper': { body: page({ abstract: 'We study pages.', pdf: 'https://paper-fixture.org/paper.pdf' }) },
         'doi.org/10.1000/%23%3Cpaper%3E%3F': redirectTo('https://paper-fixture.org/encoded'),
@@ -318,6 +334,14 @@ describe('Paper lookups', function () {
       useApis({ openAlex: () => openAlexWork({ index: null }) });
       const { abstract } = await extractPage('https://doi.org/10.1000/title-and-abstract');
       assert.equal(abstract, 'We study brevity.');
+    });
+
+    Object.keys(pagesWithLongTitle).forEach((address) => {
+      it(`should read the abstract next to a longer title on ${address}`, async function () {
+        useApis({ openAlex: () => openAlexWork({ index: null, title: longTitle }) });
+        const { abstract } = await extractPage(`https://doi.org/10.1000/${address}`);
+        assert.equal(abstract, 'We study brevity.');
+      });
     });
 
     Object.entries({ acm: 'We study general rules.', 'acm-without-abstract': null }).forEach(([name, expected]) => {

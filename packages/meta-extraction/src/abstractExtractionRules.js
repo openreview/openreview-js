@@ -161,6 +161,16 @@ const cleanMathjax = async (str, page) => {
   }
 };
 
+const pickEvidence = (evidence) => {
+  const abstracts = evidence.filter((p) => p?.type === 'abstract' && p.value);
+  const [abstract, ...otherAbstracts] = _.map(_.orderBy(abstracts, 'value.length', 'desc'), 'value');
+  return {
+    abstract,
+    otherAbstracts,
+    pdf: evidence.find((p) => p?.type === 'pdf' && p.value)?.value,
+  };
+};
+
 const cleanAbstract = async (abstract, page) => {
   if (!abstract) return null;
   const abstractCleaningRules = [
@@ -426,16 +436,7 @@ const linkSpringerComRule ={
       { type: 'abstract', value: abstractPara },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-    pdf:allEvidence.find(
-      (p) => p?.type === 'pdf' && p.value
-    )?.value};
+    return pickEvidence(allEvidence);
 }};
 
 const dlAcmOrgRule = {
@@ -505,16 +506,7 @@ const aclanthologyRule = {
       { type: 'pdf', value: pdf }
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -580,16 +572,7 @@ const neuripsCCRule = {
       { type: 'abstract', value: nextNextElementText }
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -605,16 +588,7 @@ const onlinelibraryWileyComRule = {
       { type: 'abstract', value: abstract }
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -630,16 +604,7 @@ const mdpiComRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -655,16 +620,7 @@ const ijcaiOrgRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -680,16 +636,7 @@ const academicOupComRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -709,16 +656,7 @@ const iospressComRule = {
       { type: 'pdf', value: getPDFButton },
     ];
 
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const longestAbstractEvidence = _.maxBy(abstractEvidences, 'value.length');
-    return {
-      abstract:longestAbstractEvidence?.value,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value};
+    return pickEvidence(allEvidence);
   }
 };
 
@@ -908,19 +846,7 @@ const generalRule = {
       { type: 'pdf', value:viewPDFButton },
     ];
 
-
-    const abstractEvidences = allEvidence.filter(
-      (p) => p?.type === 'abstract' && p.value
-    );
-
-    const [abstract, ...otherAbstracts] = _.map(_.orderBy(abstractEvidences, 'value.length', 'desc'), 'value');
-    return {
-      abstract,
-      otherAbstracts,
-      pdf:allEvidence.find(
-        (p) => p?.type === 'pdf' && p.value
-      )?.value
-    };
+    return pickEvidence(allEvidence);
   }
 };
 
