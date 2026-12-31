@@ -42,11 +42,12 @@ const getPdfs = (paper, { pdf, openCopy }, { knowsVersions = false }) => {
 
 /** Asks each provider in turn for what is still missing, until there is an abstract and a pdf. */
 const lookUpPaper = async (paper) => {
-  const found = { abstract: null, pdf: null, openCopy: null, rateLimit: null };
+  const found = { abstract: null, pdf: null, openCopy: null, rateLimit: null, titles: [] };
   for (const provider of getProviders(paper)) {
     const { answer, rateLimit } = await askProvider(provider, paper);
     found.rateLimit = pickShorterWait(found.rateLimit, rateLimit);
     if (answer) {
+      found.titles.push(answer.title);
       found.abstract ??= buildFinding(answer.abstract, provider.name);
       const { pdf, openCopy } = getPdfs(paper, answer, provider);
       found.pdf ??= buildFinding(pdf, provider.name);
