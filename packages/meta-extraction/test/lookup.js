@@ -530,6 +530,26 @@ describe('Paper lookups', function () {
         ]);
       });
     });
+
+    ['a%23b', 'a%3Fb', 'a%25b', 'a%2523b', 'a%3Cb%3E', 'https://paper'].forEach((suffix) => {
+      const link = `https://doi.org/10.1000/${suffix}`;
+      [
+        link,
+        `https://doi.org/${link}`,
+        `https://arxiv.org/abs/${link}`,
+        `https://doi.org/${encodeURIComponent(link)}`,
+        `https://doi.org/https://doi.org/${link}`,
+      ].forEach((url) => {
+        it(`should look up the whole DOI in ${url}`, async function () {
+          useApis({ openAlex: () => openAlexWork({ location: publishedPdf }) });
+          await extract(url, withoutChrome);
+          const doi = encodeURIComponent(`10.1000/${decodeURIComponent(suffix)}`);
+          assert.deepEqual(apis.requests.map((request) => request.url.split('?select')[0]), [
+            `https://api.openalex.org/works/doi:${doi}`,
+          ]);
+        });
+      });
+    });
   });
 
   describe('when the link is an arXiv id', function () {
