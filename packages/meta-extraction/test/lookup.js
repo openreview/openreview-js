@@ -696,6 +696,7 @@ describe('Paper lookups', function () {
       'Abstract: Abstract Interpretation is a theory.': 'Abstract Interpretation is a theory.',
       '[Abstract. We study labels.]': '[Abstract. We study labels.]',
       'Abstract: Abstract Machine models are studied.': 'Abstract Machine models are studied.',
+      'ABSTRACT interpretation is a theory.': 'ABSTRACT interpretation is a theory.',
       'ABSTRACT INTERPRETATION IS A THEORY.': 'ABSTRACT INTERPRETATION IS A THEORY.',
       'ABSTRACT  SYNTAX TREES ARE STUDIED.': 'ABSTRACT SYNTAX TREES ARE STUDIED.',
       'ABSTRACT WE STUDY LABELS.': 'WE STUDY LABELS.',

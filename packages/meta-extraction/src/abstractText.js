@@ -19,7 +19,7 @@ const MARKED_LABEL = /^abstract(?:\s*[:.|\u2013\u2014]\s*|\s+-+\s*|[^\S\n]*\n\s*
 
 const LABELS = [
   MARKED_LABEL,
-  new RegExp(`^ABSTRACT(?:\\s+(?=\\S)|-+\\s*(?=[\\p{Lu}\\p{N}])|(?=\\p{Lu}\\p{Ll}))(?!(?:${ABSTRACT_TERMS}|${ABSTRACT_TERMS.toUpperCase()})[sS]?\\b)`, 'u'),
+  new RegExp(`^ABSTRACT(?:\\s+(?=\\S)|-+\\s*(?=[\\p{Lu}\\p{N}])|(?=\\p{Lu}\\p{Ll}))(?!(?:${ABSTRACT_TERMS}|${ABSTRACT_TERMS.toLowerCase()}|${ABSTRACT_TERMS.toUpperCase()})[sS]?\\b)`, 'u'),
   new RegExp(`^Abstract(?:\\s+|-+\\s*)?(?!(?:${ABSTRACT_TERMS})s?\\b)(?=["'\u201c\u2018([]*[\\p{Lu}\\p{N}])`, 'u'),
 ];
 
