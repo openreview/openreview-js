@@ -48,9 +48,6 @@ const toComparable = (text) => text
   .replace(/[^\p{L}\p{N}]/gu, '')
   .replace(/^abstract/, '');
 
-/** Tells whether text is blank or only a heading, unlike a note such as "-" that there is no abstract. */
-const isEmptyText = (text) => /^\s*(?:abstract[^\p{L}\p{N}]*)*$/iu.test(text.replace(MARKUP, ' '));
-
 /** Tells whether text can be an abstract, which a placeholder and any part of the paper's titles cannot. */
 const isAbstract = (text, titles) => {
   const abstract = toPlainAbstract(endSentencesAtLines((text ?? '').replace(MARKUP, ' ')));
@@ -58,10 +55,13 @@ const isAbstract = (text, titles) => {
   return !titles.some((title) => typeof title === 'string' && toComparable(title).includes(toComparable(text)));
 };
 
+/** Tells whether text is a title or says that there is no abstract, unlike a blank text or a heading. */
+const isTitleOrNote = (text, titles) => toComparable(text).replaceAll('abstract', '') !== '' && !isAbstract(text, titles);
+
 /** Returns the abstract a provider sent as plain text, or null when it is not one. */
 const cleanProviderAbstract = (text, title) => {
   const abstract = toPlainAbstract(text);
   return isAbstract(text, [title]) && isAbstract(abstract, [title]) ? abstract : null;
 };
 
-export { cleanProviderAbstract, isAbstract, isEmptyText };
+export { cleanProviderAbstract, isAbstract, isTitleOrNote };

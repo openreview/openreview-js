@@ -2,7 +2,7 @@
 // import maxBy from 'lodash/maxBy';
 
 import _ from 'lodash';
-import { isAbstract, isEmptyText } from './abstractText.js';
+import { isAbstract, isTitleOrNote } from './abstractText.js';
 
 const expandCaseVariations = (seed, sub) => {
   const variations = [...seed].reduce(
@@ -644,7 +644,8 @@ const iospressComRule = {
     const highwirePressTags = await gatherHighwirePressTags(page);
 
     let abstract = await selectElemAttrEvidence(page, '[data-abstract]', 'data-abstract');
-    if (abstract==='No abstract') abstract = null;
+    const isMissing = abstract === 'No abstract';
+    if (isMissing) abstract = null;
     const getPDFButton = await selectElemAttrEvidence(page, 'a[class*="get-pdf"]', 'href');
 
     const allEvidence = [
@@ -653,7 +654,7 @@ const iospressComRule = {
       { type: 'pdf', value: getPDFButton },
     ];
 
-    return pickEvidence(allEvidence);
+    return { ...pickEvidence(allEvidence), isMissing };
   }
 };
 
@@ -852,15 +853,17 @@ const gatherTitles = (page) => Promise.all([
   selectElemTextEvidence(page, 'title'),
 ]);
 
-const findAbstracts = async (texts, page, titles) => {
-  const abstracts = [];
-  for (const text of texts) {
-    const cleanText = await cleanAbstract(text, page);
-    // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
-    if ([text, cleanText].every((version) => isAbstract(version, titles))) abstracts.push({ text, cleanText });
-  }
-  return abstracts;
-};
+const judgeTexts = (texts, page, titles) => Promise.all(texts.map(async (text) => {
+  const cleanText = await cleanAbstract(text, page);
+  // Cleaning can cut a title short, and can also leave nothing but a title or a placeholder.
+  const versions = [text, cleanText];
+  return {
+    text,
+    cleanText,
+    isAccepted: versions.every((version) => isAbstract(version, titles)),
+    isRefusal: versions.some((version) => isTitleOrNote(version, titles)),
+  };
+}));
 
 /** Rejects a placeholder or a title as the abstract only when `knownTitles` is given, even if it is empty. */
 const runAllRules = async (html, page, url, knownTitles) => {
@@ -892,10 +895,10 @@ const runAllRules = async (html, page, url, knownTitles) => {
 
   const titles = knownTitles && [...knownTitles, ...await gatherTitles(page)];
   let sitePdf = null;
-  let isAnyRejected = false;
+  let isDescriptionTrusted = true;
 
   for (const rule of applicableRules) {
-    const { abstract: text, otherAbstracts = [], description, pdf, error } = await rule.executeRule(html, page);
+    const { abstract: text, otherAbstracts = [], description, isMissing, pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
@@ -908,13 +911,15 @@ const runAllRules = async (html, page, url, knownTitles) => {
       continue;
     }
 
-    const texts = _.compact([text, ...otherAbstracts]).filter((candidate) => !isEmptyText(candidate));
-    const abstracts = await findAbstracts(texts, page, titles);
-    const rejectedTexts = _.difference(texts, _.map(abstracts, 'text'));
-    isAnyRejected ||= rejectedTexts.some((rejected) => rejected !== description);
-    // Next to a rejected abstract, the description is likely to be about the site.
-    const abstract = abstracts.find((candidate) => !isAnyRejected || candidate.text !== description)?.cleanText;
-    if (abstract || (pdf && !texts.length)) return { abstract, pdf: sitePdf };
+    const candidates = await judgeTexts(_.compact([text, ...otherAbstracts]), page, titles);
+    const [descriptions, pageTexts] = _.partition(candidates, { text: description });
+    // Next to a title or a "no abstract" note, the description is likely to be about the site.
+    if (_.some(pageTexts, 'isRefusal')) isDescriptionTrusted = false;
+    const usableTexts = isDescriptionTrusted ? candidates : _.difference(candidates, descriptions);
+    const abstract = _.find(usableTexts, 'isAccepted')?.cleanText;
+    if (abstract || (pdf && !text)) return { abstract, pdf: sitePdf };
+    // The description only stands in for the abstract on a page where no site rule finds anything.
+    if (text || pdf || isMissing) isDescriptionTrusted = false;
   }
 
   return { pdf: sitePdf };
