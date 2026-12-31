@@ -30,6 +30,7 @@ const pagesWithLongTitle = {
 const pagesWithDescription = {
   'a note': [{ abstract: 'No abstract available' }, '', null],
   'a title longer than it': [{ abstract: longTitle }, '', null],
+  'a title once it is cleaned': [{ abstract: `${longTitle} References 1. Paper` }, '', null],
   'a heading': [{}, '<h2 id="abstract">Abstract</h2>', 'We study what a page says about itself.'],
   'a blank text': [{ abstract: ' ' }, '', 'We study what a page says about itself.'],
   'a label in markup': [{ abstract: '<p>Abstract</p>' }, '', 'We study what a page says about itself.'],
@@ -48,8 +49,8 @@ const publishedPdf = { version: 'publishedVersion', 'pdf_url': 'https://publishe
 const neverAnswers = ({ signal }) => new Promise((_, reject) => {
   signal.addEventListener('abort', () => reject(signal.reason));
 });
-const rateLimited = (retryAfter) => () => new Response('Too many requests', {
-  status: 429,
+const rateLimited = (retryAfter, status = 429) => () => new Response('Too many requests', {
+  status,
   headers: retryAfter ? { 'Retry-After': retryAfter } : {},
 });
 const failures = {
@@ -157,6 +158,18 @@ describe('Paper lookups', function () {
           [`doi.org/10.1000/${address}`, redirectTo(`https://${address}`)],
           [address, { body: `<html><head><title>Paper</title>${html}</body></html>` }],
         ])),
+        'doi.org/10.1000/blank': redirectTo('https://www.jstage.jst.go.jp/article/4'),
+        'www.jstage.jst.go.jp/article/4': {
+          body: page({ abstract: ' ' }).replace('</head>', '<meta name="description" content="Access full-text academic articles."></head>'),
+        },
+        'doi.org/10.1000/description-only': redirectTo('https://www.jstage.jst.go.jp/article/5'),
+        'www.jstage.jst.go.jp/article/5': {
+          body: page().replace('</head>', '<meta name="description" content="We study descriptions."></head>'),
+        },
+        'doi.org/10.1000/pdf-only': redirectTo('https://www.jstage.jst.go.jp/article/6'),
+        'www.jstage.jst.go.jp/article/6': {
+          body: page({ pdf: 'https://www.jstage.jst.go.jp/article/6/_pdf' }).replace('<p>Paper</p>', '<div class="abstract">Abstracts of this issue</div>'),
+        },
         'www.mdpi.com/empty-formula': {
           body: page({ abstract: '<inline-formula></inline-formula>', pdf: 'https://www.mdpi.com/empty-formula/pdf' })
             .replace('</head>', '<meta name="description" content="We study the general rules that every page falls back to."></head>'),
@@ -435,6 +448,19 @@ describe('Paper lookups', function () {
       });
     });
 
+    Object.entries({
+      blank: [null, null, 'not_available'],
+      'description-only': ['We study descriptions.', null, 'found'],
+      'pdf-only': [null, 'https://www.jstage.jst.go.jp/article/6/_pdf', 'found'],
+    }).forEach(([name, [expectedAbstract, expectedPdf, expectedOutcome]]) => {
+      it(`should read what a page with a site rule gives for ${name}`, async function () {
+        const { abstract, pdf, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
+        assert.equal(abstract, expectedAbstract);
+        assert.equal(pdf, expectedPdf);
+        assert.equal(outcome, expectedOutcome);
+      });
+    });
+
     it('should not take the description of a site for the abstract IOS Press says is missing', async function () {
       const { abstract, outcome } = await extractPage('https://doi.org/10.1000/iospress-note');
       assert.equal(abstract, null);
@@ -528,6 +554,7 @@ describe('Paper lookups', function () {
       'arXiv for longer than OpenAlex': [rateLimited('3'), rateLimited('9000'), 'openalex', 3],
       'OpenAlex for an unknown time and arXiv': [rateLimited(), rateLimited('3'), 'arxiv', 3],
       'OpenAlex for no time and arXiv': [rateLimited('0'), rateLimited('3'), 'openalex', 0],
+      'OpenAlex with a 503': [rateLimited('9', 503), undefined, 'openalex', 9],
       'OpenAlex and arXiv for an unknown time': [rateLimited('9'), rateLimited(), 'openalex', 9],
     }).forEach(([limited, [openAlex, arxiv, expectedSource, expectedWait]]) => {
       it(`should return the shortest known wait when nothing is found and requests are limited by ${limited}`, async function () {
@@ -788,6 +815,8 @@ describe('Paper lookups', function () {
       'ABSTRACT INTERPRETATION IS A THEORY.': 'ABSTRACT INTERPRETATION IS A THEORY.',
       'ABSTRACT  SYNTAX TREES ARE STUDIED.': 'ABSTRACT SYNTAX TREES ARE STUDIED.',
       'ABSTRACT WE STUDY LABELS.': 'WE STUDY LABELS.',
+      'ABSTRACT-We study labels.': 'We study labels.',
+      'ABSTRACT Interpretation is a theory.': 'ABSTRACT Interpretation is a theory.',
       'ABSTRACTWe study labels.': 'We study labels.',
       'AbstractWe study labels.': 'We study labels.',
       'Abstract-Interpretation-based analyzers are sound.': 'Abstract-Interpretation-based analyzers are sound.',
