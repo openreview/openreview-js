@@ -46,7 +46,7 @@ const buildRefusal = ({ status, url, retryAfter }) => {
   });
 };
 
-const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy, knownTitles }) => {
+const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy }) => {
   const { catchUp, waitForLoad, readBody, getDocumentResponse, getRefreshUrl } = trackedDocument;
   try {
     if (enableJavaScript) await goToLastPage(url);
@@ -69,7 +69,7 @@ const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, en
 
     const rawHtml = await readBody();
     const html = skipTidy ? rawHtml : await tidyHtml(rawHtml, htmlTidyOptions);
-    const { abstract, pdf, error } = await runAllRules(html, page, finalUrl, knownTitles)
+    const { abstract, pdf, error } = await runAllRules(html, page, finalUrl)
       .catch((ruleError) => ({ error: getErrorMessage(ruleError) }));
     if (abstract || pdf) {
       return {
@@ -104,7 +104,7 @@ const readPage = async (page, url, { goToLastPage, holdPage, trackedDocument, en
   }
 };
 
-const visit = async (browser, url, { skipTidy, knownTitles }) => {
+const visit = async (browser, url, skipTidy) => {
   console.log(`Extracting abstract from ${url}`);
   const enableJavaScript = shouldEnableJavaScript(url);
   const timeout = getTimeout(url);
@@ -122,16 +122,16 @@ const visit = async (browser, url, { skipTidy, knownTitles }) => {
   const isPageHeld = () => isLoaded || (!enableJavaScript && trackedDocument.getDocumentResponse() !== null);
   initRequestInterception(page, enableJavaScript, isPageHeld);
 
-  return readPage(page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy, knownTitles });
+  return readPage(page, url, { goToLastPage, holdPage, trackedDocument, enableJavaScript, skipTidy });
 };
 
-const followHops = async (browser, url, { skipTidy, knownTitles }) => {
+const followHops = async (browser, url, skipTidy) => {
   let currentUrl = url;
   let shouldSkipTidy = skipTidy;
   let result = null;
 
   for (let hops = 0; hops <= MAX_HOPS; hops++) {
-    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, { skipTidy: shouldSkipTidy, knownTitles }).catch((error) => {
+    const { result: pageResult, nextUrl } = await visit(browser, currentUrl, shouldSkipTidy).catch((error) => {
       if (!result) throw error;
       return { result };
     });
@@ -152,7 +152,7 @@ const followHops = async (browser, url, { skipTidy, knownTitles }) => {
   });
 };
 
-const scrape = async (url, { skipTidy, launchOptions, knownTitles }) => {
+const scrape = async (url, { skipTidy, launchOptions }) => {
   const browser = await puppeteer.launch({
     headless: 'new',
     downloadBehavior: { policy: 'deny' },
@@ -162,7 +162,7 @@ const scrape = async (url, { skipTidy, launchOptions, knownTitles }) => {
     args: ['--disable-features=HttpsFirstBalancedModeAutoEnable,OmniboxEverywhere', ...(launchOptions.args ?? [])],
   });
   try {
-    return await followHops(browser, url, { skipTidy, knownTitles });
+    return await followHops(browser, url, skipTidy);
   } finally {
     await closeBrowser(browser);
   }
@@ -170,7 +170,7 @@ const scrape = async (url, { skipTidy, launchOptions, knownTitles }) => {
 
 const scrapeMissing = async (url, options, found) => {
   try {
-    return await scrape(url, { ...options, knownTitles: found.titles });
+    return await scrape(url, options);
   } catch (error) {
     if (!found.abstract && !found.pdf && !found.openCopy && !found.rateLimit) throw error;
     console.log(`Could not open ${url}: ${getErrorMessage(error)}`);
