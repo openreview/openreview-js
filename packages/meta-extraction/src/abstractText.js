@@ -48,7 +48,8 @@ const toComparable = (text) => text
   .replace(/[^\p{L}\p{N}]/gu, '')
   .replace(/^abstract/, '');
 
-const isLabel = (text) => /^[^\p{L}\p{N}]*abstract[^\p{L}\p{N}]*$/iu.test(text);
+/** Tells whether text is blank or only a heading, unlike a note such as "-" that there is no abstract. */
+const isEmptyText = (text) => /^\s*(?:abstract[^\p{L}\p{N}]*)*$/iu.test(text.replace(MARKUP, ' '));
 
 /** Tells whether text can be an abstract, which a placeholder and any part of the paper's titles cannot. */
 const isAbstract = (text, titles) => {
@@ -63,4 +64,4 @@ const cleanProviderAbstract = (text, title) => {
   return isAbstract(text, [title]) && isAbstract(abstract, [title]) ? abstract : null;
 };
 
-export { cleanProviderAbstract, isAbstract, isLabel };
+export { cleanProviderAbstract, isAbstract, isEmptyText };

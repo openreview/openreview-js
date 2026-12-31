@@ -31,6 +31,10 @@ const pagesWithDescription = {
   'a note': [{ abstract: 'No abstract available' }, '', null],
   'a title longer than it': [{ abstract: longTitle }, '', null],
   'a heading': [{}, '<h2 id="abstract">Abstract</h2>', 'We study what a page says about itself.'],
+  'a blank text': [{ abstract: ' ' }, '', 'We study what a page says about itself.'],
+  'a label in markup': [{ abstract: '<p>Abstract</p>' }, '', 'We study what a page says about itself.'],
+  'two labels': [{}, '<div class="abstract"><h2>Abstract</h2> <h3>Abstract</h3></div>', 'We study what a page says about itself.'],
+  'a dash': [{ abstract: '-' }, '', null],
   'a note and the same text': [
     { abstract: 'We study what a page says about itself.' },
     '<div class="abstract">No abstract available</div>',
@@ -133,6 +137,11 @@ describe('Paper lookups', function () {
         'dl.acm.org/doi/10.1000/acm-without-abstract': {
           body: `<html><head><meta name="DCTERMS.Abstract" content="No abstract available"></head><body>
 <a title="PDF" href="/doi/pdf/10.1000/acm">PDF</a></body></html>`,
+        },
+        'doi.org/10.1000/blank-with-pdf': redirectTo('https://www.jstage.jst.go.jp/article/3'),
+        'www.jstage.jst.go.jp/article/3': {
+          body: page({ abstract: ' ', pdf: 'https://www.jstage.jst.go.jp/article/3/_pdf' })
+            .replace('</head>', '<meta name="description" content="Access full-text academic articles."></head>'),
         },
         'www.mdpi.com/empty-formula': {
           body: page({ abstract: '<inline-formula></inline-formula>', pdf: 'https://www.mdpi.com/empty-formula/pdf' })
@@ -418,11 +427,13 @@ describe('Paper lookups', function () {
       assert.equal(pdf, 'https://www.mdpi.com/empty-formula/pdf');
     });
 
-    it('should not take the description of a site for the abstract it rejected', async function () {
-      const { abstract, pdf, outcome } = await extractPage('https://doi.org/10.1000/site-description');
-      assert.equal(abstract, null);
-      assert.equal(pdf, 'https://www.jstage.jst.go.jp/article/2/_pdf');
-      assert.equal(outcome, 'found');
+    Object.entries({ 'site-description': 2, 'blank-with-pdf': 3 }).forEach(([name, article]) => {
+      it(`should not take the description of a site for the abstract of ${name}`, async function () {
+        const { abstract, pdf, outcome } = await extractPage(`https://doi.org/10.1000/${name}`);
+        assert.equal(abstract, null);
+        assert.equal(pdf, `https://www.jstage.jst.go.jp/article/${article}/_pdf`);
+        assert.equal(outcome, 'found');
+      });
     });
 
     it('should keep an abstract that the page labels twice', async function () {
