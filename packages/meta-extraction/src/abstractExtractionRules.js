@@ -902,8 +902,8 @@ const runAllRules = async (html, page, url, knownTitles) => {
 
     const abstract = await pickAbstract([text, ...otherAbstracts], page, titles);
     sitePdf ??= cleanPdf(pdf, page);
-    const isRejected = text && !abstract;
-    if (abstract || (pdf && !isRejected)) return { abstract, pdf: sitePdf };
+    const isRejected = titles && text && !abstract;
+    if ((text || pdf) && !isRejected) return { abstract, pdf: sitePdf };
   }
 
   return { pdf: sitePdf };
