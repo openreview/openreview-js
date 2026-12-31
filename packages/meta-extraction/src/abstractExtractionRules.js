@@ -2,7 +2,7 @@
 // import maxBy from 'lodash/maxBy';
 
 import _ from 'lodash';
-import { isAbstract, isLabel } from './abstractText.js';
+import { isAbstract, isEmptyText } from './abstractText.js';
 
 const expandCaseVariations = (seed, sub) => {
   const variations = [...seed].reduce(
@@ -908,13 +908,13 @@ const runAllRules = async (html, page, url, knownTitles) => {
       continue;
     }
 
-    const texts = _.compact([text, ...otherAbstracts]);
+    const texts = _.compact([text, ...otherAbstracts]).filter((candidate) => !isEmptyText(candidate));
     const abstracts = await findAbstracts(texts, page, titles);
     const rejectedTexts = _.difference(texts, _.map(abstracts, 'text'));
-    isAnyRejected ||= rejectedTexts.some((rejected) => rejected !== description && !isLabel(rejected));
+    isAnyRejected ||= rejectedTexts.some((rejected) => rejected !== description);
     // Next to a rejected abstract, the description is likely to be about the site.
     const abstract = abstracts.find((candidate) => !isAnyRejected || candidate.text !== description)?.cleanText;
-    if (abstract || (pdf && !text)) return { abstract, pdf: sitePdf };
+    if (abstract || (pdf && !texts.length)) return { abstract, pdf: sitePdf };
   }
 
   return { pdf: sitePdf };
