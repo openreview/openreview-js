@@ -839,7 +839,7 @@ const generalRule = {
     ];
 
     const isRepeated = allEvidence.filter((p) => p?.type === 'abstract' && p.value === description).length > 1;
-    return { ...pickEvidence(allEvidence), description: isRepeated ? null : description };
+    return { ...pickEvidence(allEvidence), descriptionOnlyText: isRepeated ? null : description };
   }
 };
 
@@ -898,7 +898,7 @@ const runAllRules = async (html, page, url, knownTitles) => {
   let isDescriptionTrusted = true;
 
   for (const rule of applicableRules) {
-    const { abstract: text, otherAbstracts = [], description, isMissing, pdf, error } = await rule.executeRule(html, page);
+    const { abstract: text, otherAbstracts = [], descriptionOnlyText, isMissing, pdf, error } = await rule.executeRule(html, page);
 
     if (error) {
       if (error==='openreview rule') return {};
@@ -912,14 +912,14 @@ const runAllRules = async (html, page, url, knownTitles) => {
     }
 
     const candidates = await judgeTexts(_.compact([text, ...otherAbstracts]), page, titles);
-    const [descriptions, pageTexts] = _.partition(candidates, { text: description });
+    const [descriptions, pageTexts] = _.partition(candidates, { text: descriptionOnlyText });
     // Next to a title or a "no abstract" note, the description is likely to be about the site.
     if (_.some(pageTexts, 'isRefusal')) isDescriptionTrusted = false;
     const usableTexts = isDescriptionTrusted ? candidates : _.difference(candidates, descriptions);
     const abstract = _.find(usableTexts, 'isAccepted')?.cleanText;
     if (abstract || (pdf && !text)) return { abstract, pdf: sitePdf };
     // The description only stands in for the abstract on a page where no site rule finds anything.
-    if (text || pdf || isMissing) isDescriptionTrusted = false;
+    if (text || isMissing) isDescriptionTrusted = false;
   }
 
   return { pdf: sitePdf };
