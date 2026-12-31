@@ -34,7 +34,9 @@ const pagesWithDescription = {
   'a blank text': [{ abstract: ' ' }, '', 'We study what a page says about itself.'],
   'a label in markup': [{ abstract: '<p>Abstract</p>' }, '', 'We study what a page says about itself.'],
   'two labels': [{}, '<div class="abstract"><h2>Abstract</h2> <h3>Abstract</h3></div>', 'We study what a page says about itself.'],
-  'a dash': [{ abstract: '-' }, '', null],
+  'a dash': [{ abstract: '-' }, '', 'We study what a page says about itself.'],
+  'a label in brackets': [{}, '<h2 id="abstract">[Abstract]</h2>', 'We study what a page says about itself.'],
+  'a label and keywords': [{}, '<div class="abstract"><h2>Abstract</h2>\n<p>Keywords: indexes, search</p></div>', 'We study what a page says about itself.'],
   'a note and the same text': [
     { abstract: 'We study what a page says about itself.' },
     '<div class="abstract">No abstract available</div>',
@@ -143,6 +145,18 @@ describe('Paper lookups', function () {
           body: page({ abstract: ' ', pdf: 'https://www.jstage.jst.go.jp/article/3/_pdf' })
             .replace('</head>', '<meta name="description" content="Access full-text academic articles."></head>'),
         },
+        'doi.org/10.1000/iospress-note': redirectTo('https://content.iospress.com/articles/2'),
+        'content.iospress.com/articles/2': {
+          body: page().replace('</head>', '<meta name="description" content="A publisher of journals."></head>')
+            .replace('<p>Paper</p>', '<div data-abstract="No abstract"></div>'),
+        },
+        ...Object.fromEntries(Object.entries({
+          'dl.acm.org/doi/blank': '<meta name="DCTERMS.Abstract" content=" "></head><body><a title="PDF" href="/blank.pdf">PDF</a><div class="abstractInFull">We study blanks.</div>',
+          'www.sciencedirect.com/science/article/blank': '<meta name="citation_abstract" content="Abstract"><meta name="citation_pdf_url" content="/blank.pdf"></head><body><div class="abstract">We study blanks.</div>',
+        }).flatMap(([address, html]) => [
+          [`doi.org/10.1000/${address}`, redirectTo(`https://${address}`)],
+          [address, { body: `<html><head><title>Paper</title>${html}</body></html>` }],
+        ])),
         'www.mdpi.com/empty-formula': {
           body: page({ abstract: '<inline-formula></inline-formula>', pdf: 'https://www.mdpi.com/empty-formula/pdf' })
             .replace('</head>', '<meta name="description" content="We study the general rules that every page falls back to."></head>'),
@@ -418,6 +432,20 @@ describe('Paper lookups', function () {
         const { abstract, outcome } = await extractPage(`https://doi.org/10.1000/description-${i}`);
         assert.equal(abstract, expected);
         assert.equal(outcome, expected ? 'found' : 'not_available');
+      });
+    });
+
+    it('should not take the description of a site for the abstract IOS Press says is missing', async function () {
+      const { abstract, outcome } = await extractPage('https://doi.org/10.1000/iospress-note');
+      assert.equal(abstract, null);
+      assert.equal(outcome, 'not_available');
+    });
+
+    ['dl.acm.org/doi/blank', 'www.sciencedirect.com/science/article/blank'].forEach((address) => {
+      it(`should read the abstract next to a blank one on ${address}`, async function () {
+        const { abstract, pdf } = await extractPage(`https://doi.org/10.1000/${address}`);
+        assert.equal(abstract, 'We study blanks.');
+        assert.equal(pdf, `https://${address.split('/')[0]}/blank.pdf`);
       });
     });
 
