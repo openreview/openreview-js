@@ -166,6 +166,14 @@ describe('Paper lookups', function () {
         'www.jstage.jst.go.jp/article/5': {
           body: page().replace('</head>', '<meta name="description" content="We study descriptions."></head>'),
         },
+        ...Object.fromEntries(Object.entries({
+          'paper-fixture.org/short-tag': page({ abstract: 'We study.' }),
+          'paper-fixture.org/short-element': page().replace('<p>Paper</p>', '<div class="abstract">We study.</div>'),
+          'dl.acm.org/short-tag': page({ abstract: 'We study.' }),
+        }).flatMap(([address, body]) => [
+          [`doi.org/10.1000/${address}`, redirectTo(`https://${address}`)],
+          [address, { body: body.replace('</head>', '<meta name="description" content="Access full-text academic articles."></head>') }],
+        ])),
         'doi.org/10.1000/pdf-only': redirectTo('https://www.jstage.jst.go.jp/article/6'),
         'www.jstage.jst.go.jp/article/6': {
           body: page({ pdf: 'https://www.jstage.jst.go.jp/article/6/_pdf' }).replace('<p>Paper</p>', '<div class="abstract">Abstracts of this issue</div>'),
@@ -458,6 +466,13 @@ describe('Paper lookups', function () {
         assert.equal(abstract, expectedAbstract);
         assert.equal(pdf, expectedPdf);
         assert.equal(outcome, expectedOutcome);
+      });
+    });
+
+    ['paper-fixture.org/short-tag', 'paper-fixture.org/short-element', 'dl.acm.org/short-tag'].forEach((address) => {
+      it(`should prefer the abstract of ${address} to a longer description`, async function () {
+        const { abstract } = await extractPage(`https://doi.org/10.1000/${address}`);
+        assert.equal(abstract, 'We study.');
       });
     });
 

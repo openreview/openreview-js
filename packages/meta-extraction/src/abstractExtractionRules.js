@@ -915,7 +915,7 @@ const runAllRules = async (html, page, url, knownTitles) => {
     const [descriptions, pageTexts] = _.partition(candidates, { text: descriptionOnlyText });
     // Next to a title or a "no abstract" note, the description is likely to be about the site.
     if (_.some(pageTexts, 'isRefusal')) isDescriptionTrusted = false;
-    const usableTexts = isDescriptionTrusted ? candidates : _.difference(candidates, descriptions);
+    const usableTexts = isDescriptionTrusted ? [...pageTexts, ...descriptions] : pageTexts;
     const abstract = _.find(usableTexts, 'isAccepted')?.cleanText;
     if (abstract || (pdf && !text)) return { abstract, pdf: sitePdf };
     // The description only stands in for the abstract on a page where no site rule finds anything.
