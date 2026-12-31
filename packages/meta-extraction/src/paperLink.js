@@ -1,14 +1,14 @@
 const HOSTS = ['doi.org', 'dx.doi.org', 'arxiv.org', 'www.arxiv.org', 'export.arxiv.org'];
 
 const ARXIV_DOI_PREFIX = '10.48550/arxiv.';
-const ARXIV_ID = '(\\d{4}\\.\\d{4,5}|[a-z-]+(?:\\.[a-z-]+)?/\\d{7})(v\\d+)?(?:\\.pdf)?(?:/|&.*)?';
+const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?(?:\.pdf)?(?:\/|&.*)?$/s;
+const DOI = /^10\.[\d.]+\/./s;
 
 // Some links hold another link or a malformed one, such as https://doi.org/doi:10.1000/paper or https://doi.org/https:/arxiv.org/abs/2012.00001.
-const WRAPPER = '[/\\s]|https?:|(?:dx\\.)?doi\\.org/|doi:';
-const ARXIV_PAGE = '(?:www\\.|export\\.)?arxiv\\.org/+(?:abs|pdf)/';
-const ARXIV_NAME = `${ARXIV_PAGE}|(?:10\\.48550/)?arxiv[^a-z\\d]`;
-const ARXIV_LINK = new RegExp(`^(?:${WRAPPER})*(?:${ARXIV_NAME})(?:${WRAPPER}|${ARXIV_NAME})*${ARXIV_ID}$`, 's');
-const DOI_LINK = new RegExp(`^(?:${WRAPPER}|${ARXIV_PAGE})*(10\\.[\\d.]+/.+)$`, 's');
+const WRAPPER = '[/\\s]|https?:|(?:www\\.|dx\\.)?doi\\.org/|doi:|(?:www\\.|export\\.)?arxiv\\.org/|(?:abs|pdf)/';
+const DOI_WRAPPERS = new RegExp(`^(?:${WRAPPER})*`);
+const ARXIV_WRAPPERS = new RegExp(`^(?:${WRAPPER}|10\\.48550/|arxiv[^a-z\\d])*`);
+const ARXIV_MARK = /arxiv\.org\/+(?:abs|pdf)\/|10\.48550\/|arxiv(?!\.org\/)[^a-z\d]/;
 
 const ENCODED_LINK = /^\/(?:(?:abs|pdf)\/)?https?%3a%2f%2f/i;
 
@@ -41,10 +41,11 @@ const parsePaperLink = (url) => {
   const { host, pathname } = URL.parse(url) ?? {};
   if (!HOSTS.includes(host)) return null;
   const link = toLowerCase(`${host}${decodePath(pathname)}`).trim();
-  const [, arxivId, version] = link.match(ARXIV_LINK) ?? [];
-  if (arxivId) return buildArxivPaper(arxivId, version);
-  const [, doi] = link.match(DOI_LINK) ?? [];
-  return doi ? { doi, pageUrl: `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}` } : null;
+  const [arxivWrappers] = link.match(ARXIV_WRAPPERS);
+  const [, arxivId, version] = link.slice(arxivWrappers.length).match(ARXIV_ID) ?? [];
+  if (arxivId && ARXIV_MARK.test(arxivWrappers)) return buildArxivPaper(arxivId, version);
+  const doi = link.replace(DOI_WRAPPERS, '');
+  return DOI.test(doi) ? { doi, pageUrl: `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}` } : null;
 };
 
 export { parsePaperLink };
