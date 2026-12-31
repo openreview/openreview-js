@@ -11,7 +11,12 @@ ${pdf ? `<meta name="citation_pdf_url" content="${pdf}">` : ''}
 </head><body><p>Paper</p></body></html>`;
 
 const longTitle = 'A Paper on Indexes and on Every Other Structure That Makes a Search Fast';
+const pagesReadInOrder = {
+  'www.jstage.jst.go.jp/article/1': '<div class="section-title">Abstract</div><p>We study brevity.</p>',
+  'eprint.iacr.org/2023/1': '<h5>Abstract</h5><p>We study brevity.</p>',
+};
 const pagesWithLongTitle = {
+  ...pagesReadInOrder,
   'link.springer.com/chapter/1': '<div id="Abs1-content"><p>We study brevity.</p></div>',
   'aclanthology.org/1/': '<div class="acl-abstract">We study brevity.</div>',
   'papers.neurips.cc/paper/1': '<h4>Abstract</h4><p>We study brevity.</p>',
@@ -76,6 +81,11 @@ describe('Paper lookups', function () {
         ...Object.fromEntries(Object.entries(pagesWithLongTitle).flatMap(([address, body]) => [
           [`doi.org/10.1000/${address}`, redirectTo(`https://${address}`)],
           [address, { body: page({ abstract: longTitle }).replace('<p>Paper</p>', body) }],
+        ])),
+        ...Object.fromEntries(Object.entries(pagesReadInOrder).flatMap(([address, body]) => [
+          [`doi.org/10.1000/${address}/placeholder`, redirectTo(`https://${address}/placeholder`)],
+          [`${address}/placeholder`, { body: page({ abstract: 'No abstract available' }).replace('<p>Paper</p>', body) }],
+          [`${address}/short`, { body: page({ abstract: 'We study.' }).replace('<p>Paper</p>', body) }],
         ])),
         'doi.org/10.1000/paper': redirectTo('https://paper-fixture.org/paper'),
         'paper-fixture.org/paper': { body: page({ abstract: 'We study pages.', pdf: 'https://paper-fixture.org/paper.pdf' }) },
@@ -341,6 +351,18 @@ describe('Paper lookups', function () {
         useApis({ openAlex: () => openAlexWork({ index: null, title: longTitle }) });
         const { abstract } = await extractPage(`https://doi.org/10.1000/${address}`);
         assert.equal(abstract, 'We study brevity.');
+      });
+    });
+
+    Object.keys(pagesReadInOrder).forEach((address) => {
+      it(`should read the abstract next to a placeholder on ${address}`, async function () {
+        const { abstract } = await extractPage(`https://doi.org/10.1000/${address}/placeholder`);
+        assert.equal(abstract, 'We study brevity.');
+      });
+
+      it(`should still return the citation_abstract before a longer abstract on ${address}`, async function () {
+        const { abstract } = await extractPage(`https://${address}/short`);
+        assert.equal(abstract, 'We study.');
       });
     });
 

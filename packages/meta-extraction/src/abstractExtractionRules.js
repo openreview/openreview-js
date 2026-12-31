@@ -161,9 +161,10 @@ const cleanMathjax = async (str, page) => {
   }
 };
 
-const pickEvidence = (evidence) => {
+const pickEvidence = (evidence, { longestFirst = true } = {}) => {
   const abstracts = evidence.filter((p) => p?.type === 'abstract' && p.value);
-  const [abstract, ...otherAbstracts] = _.map(_.orderBy(abstracts, 'value.length', 'desc'), 'value');
+  const sortedAbstracts = longestFirst ? _.orderBy(abstracts, 'value.length', 'desc') : abstracts;
+  const [abstract, ...otherAbstracts] = _.map(sortedAbstracts, 'value');
   return {
     abstract,
     otherAbstracts,
@@ -780,10 +781,7 @@ const ePrintIacrRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    return {
-      abstract: allEvidence.find((p) => p?.type === 'abstract' && p.value)?.value,
-      pdf: allEvidence.find((p) => p?.type === 'pdf' && p.value)?.value,
-    };
+    return pickEvidence(allEvidence, { longestFirst: false });
   },
 };
 
@@ -807,10 +805,7 @@ const jstageRule = {
       { type: 'abstract', value: abstract },
     ];
 
-    return {
-      abstract: allEvidence.find((p) => p?.type === 'abstract' && p.value)?.value,
-      pdf: allEvidence.find((p) => p?.type === 'pdf' && p.value)?.value,
-    };
+    return pickEvidence(allEvidence, { longestFirst: false });
   },
 };
 
