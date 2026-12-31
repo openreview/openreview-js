@@ -542,7 +542,7 @@ describe('Paper lookups', function () {
         assert.equal(pdf, `https://arxiv.org/pdf/${id}`);
         assert.equal(source, 'arxiv');
         assert.deepEqual(apis.requests.map((request) => request.url.split('?select')[0]), [
-          `https://api.openalex.org/works/doi:10.48550%2Farxiv.${id.replace('/', '%2F')}`,
+          `https://api.openalex.org/works/doi:10.48550%2Farxiv.${encodeURIComponent(id)}`,
           `https://export.arxiv.org/api/query?id_list=${id}`,
         ]);
       });
@@ -563,7 +563,7 @@ describe('Paper lookups', function () {
         assert.equal(source, 'openalex');
         assert.deepEqual(apis.requests.map((request) => request.url.split('?select')[0]), [
           `https://export.arxiv.org/api/query?id_list=${id}${version}`,
-          `https://api.openalex.org/works/doi:10.48550%2Farxiv.${id.replace('/', '%2F')}`,
+          `https://api.openalex.org/works/doi:10.48550%2Farxiv.${encodeURIComponent(id)}`,
         ]);
       });
     });
