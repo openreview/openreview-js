@@ -1,11 +1,10 @@
 import assert from 'assert';
-import fs from 'node:fs';
 import puppeteer from 'puppeteer';
 import { extract } from '../src/extract.js';
 import { extractAbstract } from '../src/index.js';
 import { runAllRules } from '../src/abstractExtractionRules.js';
 import { stubApis } from './fixtures/fakeApis.js';
-import { redirectTo, startFakeWeb } from './fixtures/fakeWeb.js';
+import { readFixture, redirectTo, startFakeWeb } from './fixtures/fakeWeb.js';
 
 describe('Abstract Extraction', function () {
   let apis;
@@ -366,7 +365,7 @@ describe('Abstract Extraction', function () {
     const web = await startFakeWeb({
       'doi.org/10.1587/transinf.e96.d.2500': redirectTo('https://www.jstage.jst.go.jp/article/transinf/E96.D/11/E96.D_2500/_article'),
       'www.jstage.jst.go.jp/article/transinf/E96.D/11/E96.D_2500/_article': {
-        body: fs.readFileSync(new URL('./fixtures/jstage.html', import.meta.url)),
+        body: readFixture('jstage.html'),
       },
     });
     try {

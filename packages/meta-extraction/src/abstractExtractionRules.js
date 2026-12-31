@@ -415,11 +415,7 @@ const arxivOrgRule = {
   shouldApplyRule: (url) => /^https?:\/\/(www\.|export\.)?arxiv\.org\/abs\//.test(url),
   executeRule: async (html, page) => {
     console.log(' run arxiv rule');
-    const highwirePressTags = await gatherHighwirePressTags(page);
-    return {
-      abstract: highwirePressTags.find((p) => p?.type === 'abstract' && p.value)?.value,
-      pdf: highwirePressTags.find((p) => p?.type === 'pdf' && p.value)?.value,
-    };
+    return pickEvidence(await gatherHighwirePressTags(page));
   },
 };
 
